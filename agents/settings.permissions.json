@@ -1,5 +1,11 @@
 {
   "permissions": {
+    "allow": [
+      "Bash(bun \"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts\" record *)",
+      "Bash(node \"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts\" record *)",
+      "PowerShell(bun \"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts\" record *)",
+      "PowerShell(node \"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts\" record *)"
+    ],
     "deny": [
       "Bash(*git*--no-verify*)",
       "PowerShell(*git*--no-verify*)"
