@@ -13,6 +13,20 @@ directory; on Windows `~/.claude` is `%USERPROFILE%\.claude`.
 
 ## Notes
 
+- **Usage ledger.** Every `/review-full` run appends one line to
+  `~/.claude/usage-ledger.jsonl` (under `CLAUDE_CONFIG_DIR` when that is set):
+  time, event, cost (token counts per model, read from the session transcript
+  and its subagents) and signature (signer `user@host` plus a SHA-256 chain
+  hash). The count stops before the message that runs the script, so that
+  message and the final one are missing. The file is local and is not part of
+  this repo. Check the chain with
+  `bun ~/.claude/skills/review-full/scripts/usage-ledger.ts verify` (`node` 24
+  or later works too). The script knows no prices: to get a dollar figure,
+  create `~/.claude/usage-ledger.prices.json` (UTF-8) as
+  `{"<model id>": {"input": n, "output": n, "cache_read": n, "cache_write": n}}`
+  in USD per million tokens. The hash chain shows an edited line and a line
+  removed from the start or the middle. It does not show lines removed from
+  the end, a deleted file, or a rewrite of the whole file.
 - **RTK.** `AGENTS.md` ends with `@RTK.md`. A relative import resolves from the
   file that contains it, so it expects `~/.claude/RTK.md`, which `rtk init -g`
   creates. Keep only one `@RTK.md` import: if `rtk init` also added one to
