@@ -674,10 +674,10 @@ function judgeTree(context: Context, id: string, title: string, sourceDir: strin
   }
   if (stale.length > 0) {
     context.report.block("files only in the deployed copy", stale.join("\n"));
-    context.report.result(id, "WARN", title, `${stale.length} files are not in the repository: left from an older version?`);
+    context.report.result(id, "WARN", title, `not in the repository: ${stale.length}; left from an older version?`);
     return;
   }
-  context.report.result(id, "PASS", title, `${names.length} files identical${eolOnly > 0 ? ` (${eolOnly} differ only in line endings)` : ""}`);
+  context.report.result(id, "PASS", title, `identical to the repository: ${names.length}${eolOnly > 0 ? ` (${eolOnly} differ only in line endings)` : ""}`);
 }
 
 /** Prints one `name value` line of the environment block. */
@@ -712,7 +712,7 @@ function judgeShellUtilities(context: Context): void {
   for (const shell of context.tools.shells) {
     if (shell.family !== "posix") continue;
     const script = `for c in ${names.join(" ")}; do command -v "$c" >/dev/null 2>&1 || printf 'missing %s\\n' "$c"; done`;
-    const run = context.tools.run(shell.exe, ["-c", script], { quiet: true });
+    const run = context.tools.shell(shell, script);
     if (run.stdout.trim() !== "") context.report.result(`env.utilities.${shell.id}`, "WARN", "a utility the recipes call is missing", run.stdout.trim().replace(/\r?\n/g, ", "));
   }
 }
@@ -1365,7 +1365,8 @@ function runHeadless(context: Context, id: string, prompt: string, cwd: string, 
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "default", "--no-session-persistence", "--max-budget-usd", budgetUsd];
   if (options.settings) args.push("--settings", options.settings);
   report.block("prompt", prompt, 20);
-  const result = tools.run(tools.claude ?? "claude", args, { cwd, input: prompt, timeoutMs, label: `claude ${args.join(" ")} < prompt`, quiet: true });
+  // Logged by hand below: the output is stream-json, which is read into `run` and printed as a digest.
+  const result = tools.run(tools.claude ?? "claude", args, { cwd, input: prompt, timeoutMs, quiet: true });
   report.line(`    $ claude ${args.join(" ")} < prompt   (cwd ${cwd})`);
   report.line(`    exit ${result.code ?? "none"}${result.error ? ` · spawn error: ${result.error}` : ""}`);
   report.block("stderr", result.stderr);
