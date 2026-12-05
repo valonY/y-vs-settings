@@ -75,14 +75,14 @@ Then **ask**: **Apply rewrite**, **Edit one**, **Change range**, or **Cancel**.
 ### Single most-recent commit (`HEAD`)
 
 - **Message-only amend**: confirm `git -C '<top>' diff --cached --quiet` so unrelated staged files are never silently absorbed (pass `--allow-empty` if amending an intentionally empty non-merge commit).
-- **Amend with edits**: stage only the approved files/hunks (per `SKILL.md` Step 5 / `references/staging-and-os.md`) and verify `git -C '<top>' --no-pager -c core.quotepath=false diff --cached --no-color --stat --summary` (or Section 5's scoped-file verification when preserving unrelated staged files).
+- **Amend with edits**: stage only the approved files/hunks (per `SKILL.md` Step 5 / `references/staging-and-os.md`) and verify `git -C '<top>' --no-pager -c core.quotepath=false diff --cached --no-color --stat --summary` (or `references/staging-and-os.md` Section 5's scoped-file verification when preserving unrelated staged files).
 - Run `git -C '<top>' commit --amend --cleanup=whitespace -F ...` using the commit-input method from `SKILL.md` Step 5 / `references/staging-and-os.md`.
 
 ### Older or multiple commits (reword, squash, or fixup)
 
-Never use `sed -i` (macOS BSD vs GNU mismatch) or `rm -rf` / `Remove-Item -Recurse` (trips permission prompts). Always pass `-c rebase.abbreviateCommands=false -c commit.cleanup=whitespace -c rebase.updateRefs=false` and `--no-autosquash` to `git rebase -i` (prevents `autosquash` reordering, ensures unabbreviated commands, preserves `#`-leading lines, and stops Git 2.38+ `rebase.updateRefs=true` from silently moving other local branches). When RTK is active, place env-var assignments (`CC_DIR=... GIT_SEQUENCE_EDITOR=... GIT_EDITOR=...`) **before** `rtk proxy git ...` (POSIX/Git Bash).
+Never use `sed -i` (macOS BSD vs GNU mismatch) or `rm -rf` / `Remove-Item -Recurse` (trips permission prompts). Always pass `-c rebase.abbreviateCommands=false -c commit.cleanup=whitespace -c rebase.updateRefs=false` and `--no-autosquash` to `git rebase -i` (prevents `autosquash` reordering, ensures unabbreviated commands, preserves `#`-leading lines, and stops Git 2.38+ `rebase.updateRefs=true` from silently moving other local branches).
 
-- **Two-call split for host file-write tool** (required whenever any message contains `--no-verify`, or on Windows PowerShell under `ConstrainedLanguageMode` or column-0 `'@`; check `references/staging-and-os.md` Section 1 for a non-ASCII `<tmpbase>` under redirected PS 5.1):
+- **Two-call split for host file-write tool** (required whenever any message contains `--no-verify`, or on Windows PowerShell under `ConstrainedLanguageMode` or column-0 `'@`):
   1. **Call 1**: create and print `$D` under `<tmpbase>` (`references/staging-and-os.md` Section 1; `mktemp -d` on POSIX/Git Bash; `Join-Path '<tmpbase>' ...` + `New-Item -ItemType Directory` + `$D` on PowerShell) with **no `EXIT` trap and no `finally` cleanup**.
   2. Write `todo` / `targets` / `idx` / `edit.sh` / `seq.sh` / `msg-*` as UTF-8 no-BOM LF using the **host's file-write tool**.
   3. **Call 2**: set `$D` to the printed path (skipping directory creation), install the cleanup (`trap` on POSIX, `try/finally` preserving `$LASTEXITCODE` on PowerShell), and run `git rebase -i`.
@@ -232,4 +232,4 @@ Resolve remote, branch, 0-remote, and upstream-mismatch checks per `SKILL.md` St
 - **Unpublished commits**: follow `SKILL.md` Step 6 normal push options.
 - **Published commits**: `git -C '<top>' push --force-with-lease '<remote>' '<branch>'` on an attached branch, or `git -C '<top>' push --force-with-lease '<remote>' 'HEAD:refs/heads/<branch>'` on detached `HEAD` or mismatched upstream (never bare `--force`).
 
-As in `SKILL.md` Step 6, report the command and push only when the user asks. Before a force push, state the **exact command**, remote/branch, and how many remote commits will be replaced, then **ask** for explicit confirmation; it waits even when the user asked for the push in prose. On Windows PowerShell, wrap `git push` per `references/staging-and-os.md` Section 1.
+As in `SKILL.md` Step 6, report the command and push only when the user asks. Before a force push, state the **exact command**, remote/branch, and how many remote commits will be replaced, then **ask** for explicit confirmation; it waits even when the user asked for the push in prose.
