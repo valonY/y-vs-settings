@@ -1,6 +1,6 @@
 # Cross-Platform Git, OS & Scope Reference
 
-All commands work identically across **Windows** (PowerShell 5.1, PowerShell 7+, `cmd.exe`, Git Bash), **macOS** (`zsh` default, `bash`, BSD userland), and **Linux** (`bash`, `sh`).
+All commands work identically across **Windows** (PowerShell 5.1, PowerShell 7+, Git Bash), **macOS** (`zsh` default, `bash`, BSD userland), and **Linux** (`bash`, `sh`).
 
 ## 1. Shell Portability, Monorepo CWD & OS Rules
 
@@ -8,16 +8,15 @@ All commands work identically across **Windows** (PowerShell 5.1, PowerShell 7+,
 2. **Canonical Git prefix** (required on every Git command so every call matches `allowed-tools` on both `Bash` and `PowerShell` and prevents paging/octal-escaping across Windows, macOS, and Linux):
    - General Git commands: `git --no-pager -c core.quotepath=false <subcommand> ...`
    - Diff commands: `git --no-pager -c core.quotepath=false diff --no-ext-diff --no-textconv --no-color --no-relative ...` (`--no-relative` overrides global `diff.relative=true` so paths always stay repo-root relative).
-3. **Cross-shell quoting traps (PS 5.1/7, `cmd.exe`, Git Bash, macOS `zsh`/`bash`)**:
+3. **Cross-shell quoting traps (PS 5.1/7, Git Bash, macOS `zsh`/`bash`)**:
    - Double-quote `"@{upstream}"` (unquoted `@{` is a PowerShell hashtable parse error; `zsh` treats unquoted globs/metachars strictly).
    - Double-quote `"--"` before paths (harmless in every shell; PowerShell consumes a bare `--` when the callee is a PowerShell script or function, such as an `npm.ps1` shim).
    - Double-quote `"<base>..<head>"` (avoids PowerShell `..` range parsing on numeric SHA prefixes).
-   - Double-quote `"<ref>:<path>"`, comma-separated CLI flags (e.g. `--json "a,b,c"` — unquoted commas create a PowerShell array!), and URLs/PR IDs (strip leading `#`/`!` first — unquoted `#` starts a PowerShell comment; unquoted `&` in URLs splits commands in `cmd.exe`, PowerShell, and `zsh`/`bash`; unquoted `?` fails `zsh` `nomatch`).
-   - Never use `^` for parent commits (`cmd.exe` escape character, and `zsh` `extendedglob` operator); always use `"<sha>~1"`.
+   - Double-quote `"<ref>:<path>"`, comma-separated CLI flags (e.g. `--json "a,b,c"` — unquoted commas create a PowerShell array!), and URLs/PR IDs (strip leading `#`/`!` first — unquoted `#` starts a PowerShell comment; unquoted `&` in URLs splits commands in PowerShell and `zsh`/`bash`; unquoted `?` fails `zsh` `nomatch`).
+   - Never use `^` for parent commits (`zsh` `extendedglob` operator); always use `"<sha>~1"`.
    - **Paths or snippets containing `$`, `` ` ``, or `!`** (e.g., `src/routes/$id.tsx`, `!flag`):
      - **macOS `zsh`/`bash`, Linux `bash`, and Git Bash**: wrap in single quotes `'...'` (escape literal `'` as `'\''`) — suppresses `$`, `` ` ``, `!` history expansion, and `zsh` `nomatch` globbing.
      - **Windows PowerShell 5.1 / 7**: wrap in single quotes `'...'` (double literal `'` as `''`) — suppresses `$` and `` ` ``.
-     - **Windows `cmd.exe`**: **keep double quotes `"..."`** — `cmd.exe` does NOT treat `'...'` as quotes (it passes literal `'` to `git.exe`), and `"..."` does NOT expand `$` or `` ` ``. If a path contains `%VAR%` in `cmd.exe`, inspect via `Read`/`Grep` on clean working-tree targets; on non-`HEAD`/dirty targets, avoid shell-corrupted reads (switch to PowerShell/Git Bash or mark `skipped: cmd_env_path` rather than reading the wrong revision).
    - Reject any untrusted branch/ref/SHA starting with `-` (prevents Git option injection).
    - **No OS-divergent shell utilities**: never call `grep`, `sed`, `awk`, `head`, `tail`, `find`, `xargs`, `readlink`, `stat`, `mktemp`, `nl`, or `2>/dev/null` (BSD flags on macOS diverge from GNU/Linux and commands are absent on native Windows). Use Claude Code's `Read`, `Grep`, `Glob`, and canonical `git` commands only.
 4. **Monorepo / Subdirectory CWD safety**:
@@ -43,7 +42,7 @@ All commands work identically across **Windows** (PowerShell 5.1, PowerShell 7+,
 
 ## 2. Exclusion Lists (Phase 0 `E` — never silent)
 
-- **`secret`** (NEVER `Read` content; record path only): `.env`, `.env.*` (except `.env.example`, `.env.sample`, `.env.template`), `*.pem`, `*.key`, `*.pfx`, `*.p12`, `*.jks`, `id_rsa*`, `id_ed25519*`, `.aws/credentials`, `*credentials*.{json,yml,yaml,xml,ini,conf,txt,properties}`, `*secret*.{json,yml,yaml,ini,conf,txt}`. (Source code such as `src/auth/credentials.ts` stays reviewable.)
+- **`secret`** (NEVER `Read` content; record path only, also when a search hits it): `.env`, `.env.*` (except `.env.example`, `.env.sample`, `.env.template`), `*.pem`, `*.key`, `*.pfx`, `*.p12`, `*.jks`, `id_rsa*`, `id_ed25519*`, `.aws/credentials`, `.npmrc`, `.netrc`, `.pypirc`, `*credentials*.{json,yml,yaml,xml,ini,conf,txt,properties}`, `*secret*.{json,yml,yaml,xml,ini,conf,txt,properties}`. (Source code such as `src/auth/credentials.ts` stays reviewable.)
 - **`symlink`** (mode `120000` in `--raw` or `ls-files --stage`; common on macOS/Linux and DevMode Windows): NEVER call `Read` on a symlink (prevents symlinks pointing to `.env` or external credentials from bypassing `secret` protection). Inspect only the link target text via `git --no-pager -c core.quotepath=false show "<ref>:<path>"` or the diff hunk. Untracked symlinks cannot be told apart with the commands this skill allows (`ls-files --others` prints no mode bits): the `secret` name globs still apply to the untracked path itself, and that is the whole protection. This is a known limit, not a check to perform.
 - **`submodule`** (mode `160000` in `--raw` or `ls-files --stage`): record commit pointer change only; do not traverse outside repo scope.
 - **`binary`**: `-` in `--numstat` or non-text binary file.
@@ -90,7 +89,7 @@ git --no-pager -c core.quotepath=false rev-parse --verify HEAD
      - If it fails (unrelated histories) OR SHA `== H` (you are on or aligned with the repo's default branch) -> **stop Step 2 immediately** and go to Step 3 (do NOT fall through to a legacy `origin/master`/`master` branch, which would drag in years of old commits).
   3. **Local-only / on-default-branch fallback** (no default ref found, or default ref merge-base `== H`): check `git --no-pager -c core.quotepath=false status --porcelain --untracked-files=normal`:
      - If dirty (staged, unstaged, or untracked changes exist) -> `<B> = HEAD` (review uncommitted work without dragging in older commits).
-     - If clean -> try `git --no-pager -c core.quotepath=false rev-parse --verify "HEAD~1"`; if that fails (root commit), `<B> = 4b825dc642cb6eb9a060e54bf8d69288fbee4904` (Git empty-tree SHA).
+     - If clean -> try `git --no-pager -c core.quotepath=false rev-parse --verify "HEAD~1"`; if it succeeds, `<B> = HEAD~1`; if it fails (root commit), `<B> = 4b825dc642cb6eb9a060e54bf8d69288fbee4904` (Git empty-tree SHA).
 
   Record resolved `<B>` in the review summary. Inspect **net workspace diff** (compares `<B>` directly to working tree, avoiding false positives on locally reverted lines):
   ```text
@@ -126,7 +125,7 @@ git --no-pager -c core.quotepath=false rev-parse --verify HEAD
    - 1 token (root commit): `<base> = 4b825dc642cb6eb9a060e54bf8d69288fbee4904`.
    - 2 tokens (normal commit): `<base> = "<sha>~1"`.
    - 3+ tokens (merge commit): `<base> = "<sha>~1"` (first-parent diff — avoids `git show` `--cc` hiding merged changes) and note `merge commit (first-parent diff)`.
-2. List changed files and commit message (`--format=medium` avoids `%` for `cmd.exe` safety):
+2. List changed files and commit message:
    ```text
    git --no-pager -c core.quotepath=false diff --no-ext-diff --no-textconv --no-color --no-relative --raw --find-renames "<base>" "<sha>"
    git --no-pager -c core.quotepath=false diff --no-ext-diff --no-textconv --no-color --no-relative --numstat --find-renames "<base>" "<sha>"
@@ -136,7 +135,7 @@ git --no-pager -c core.quotepath=false rev-parse --verify HEAD
 ### D. Optional PR / MR Mode (`123`, `#123`, `!123`, or URL)
 
 `gh` and `glab` are strictly optional:
-- Strip leading `#` or `!` from numeric IDs, and **always double-quote both the ID/URL and the `--json` field list** (PowerShell treats unquoted `,` as an array and unquoted `#` as a comment; `cmd.exe`/PS/`zsh`/`bash` split unquoted `&` or glob `?` in URLs):
+- Strip leading `#` or `!` from numeric IDs, and **always double-quote both the ID/URL and the `--json` field list** (PowerShell treats unquoted `,` as an array and unquoted `#` as a comment; PS/`zsh`/`bash` split unquoted `&` or glob `?` in URLs):
   - GitHub (`gh` if installed & authenticated):
     ```text
     gh pr view "<pr-id-or-url>" --json "baseRefName,headRefName,baseRefOid,headRefOid,title,body"
@@ -145,7 +144,7 @@ git --no-pager -c core.quotepath=false rev-parse --verify HEAD
     ```text
     glab mr view "<mr-id-or-url>"
     ```
-- Reject any returned ref starting with `-`. Verify resolved refs locally (`git --no-pager -c core.quotepath=false rev-parse --verify "<ref>"`, trying `"origin/<ref>"` or returned OID if branch name is absent).
+- Reject any returned ref starting with `-`. Resolve each side locally with `git --no-pager -c core.quotepath=false rev-parse --verify "<x>^{commit}"`: the returned OID first, then `"origin/<ref>"`, and the local branch name last (a local branch can be stale). Then continue as Range mode (Section B) with `--from <base> --to <head>`.
 - **Fallback**: if `gh`/`glab` is unavailable/unauthenticated or fork/unfetched refs are missing locally, report clearly and ask the user to fetch or supply `--from <base> --to <head>` (or commit SHA).
 
 ### E. Explicit Paths & Clean-Tree Full-File Mode
@@ -184,7 +183,7 @@ Use `--numstat` (`added + deleted`) per modified manifest file (added and untrac
        ```text
        git --no-pager -c core.quotepath=false grep --full-name -n -F -e "<short-unique-literal-snippet>" "<target_ref>" "--" ":(top,literal)<path>"
        ```
-       (Pick a short literal substring free of `$`, `` ` ``, `"`, `%`, `\`, and `!`; if multiple lines match, cross-check against the `-U3` hunk range.)
+       (Pick a short literal substring free of `$`, `` ` ``, `"`, `\`, and `!`; if multiple lines match, cross-check against the `-U3` hunk range.)
     3. **Whole-repo cross-file caller / symbol search** (Angle C, `D`/`R100` callers, Phase 3 non-local checks — NEVER use disk `Grep` on non-`HEAD` or dirty-tree reviews; exit code `1` means 0 matches):
        ```text
        git --no-pager -c core.quotepath=false grep --full-name -n -F -e "<symbol>" "<target_ref>" "--" ":(top,literal)"

@@ -40,23 +40,21 @@ On top of the sections above, each manifest file gets the first matching file be
 - **Role**: a deep checklist lists places to look in one language or file type. The Checklist Principles above still decide what is a finding: its spelling, naming, comment, and formatting items are findings only when a quoted trusted rule requires them.
 - **Its own reporting notes** ("favor precision", "stay silent when context is unclear", "do not report X") scope its own items. They never suppress a defect that another angle or section finds, and never change this skill's levels, caps, or contracts: an unclear case still goes to Phase 3, which decides.
 - **Source-tool leftovers**: the files were written for another review tool. `file_read` / `code_search` mean a revision-safe read / search, and `OCR` is that tool. Their severity words (`blocking`, `non-blocking`, `minor`), output grouping, and workflow steps do not apply: this skill's severities, report format, and phases do.
-- **Source**: adapted from alibaba/open-code-review `internal/config/rules/system_rules.json` (Apache-2.0; licence text in `rules/LICENSE-open-code-review`), one Markdown file per rule entry. `rules/default.md` is its catch-all and is not routed: Section 2 replaces it.
+- **Source**: adapted from alibaba/open-code-review `internal/config/rules/system_rules.json` (Apache-2.0; licence text in `rules/LICENSE-open-code-review`), one Markdown file per rule entry. `rules/default.md` is its catch-all and is not routed: Section 2 replaces it. `rules/json.md` and `rules/yaml.md` hold only a key-spelling check and are not routed either.
 
 | Repo-relative glob | Deep checklist |
 |---|---|
 | `**/*.properties` | `rules/properties.md` |
-| `**/*{mapper,dao}*.xml` | `rules/mapper_dao_xml.md` |
+| `**/*{mapper,Mapper,dao,Dao}*.xml` | `rules/mapper_dao_xml.md` |
 | `**/pom.xml` | `rules/pom_xml.md` |
-| `**/build.gradle` | `rules/build_gradle.md` |
+| `**/build.gradle`, `**/build.gradle.kts` | `rules/build_gradle.md` |
 | `**/package.json` | `rules/package_json.md` |
 | `**/Cargo.toml` | `rules/cargo_toml.md` |
 | `**/Move.toml` | `rules/move_toml.md` |
 | `**/*.move` | `rules/move.md` |
 | `**/composer.json` | `rules/composer_json.md` |
-| `**/*.{json,json5,jsonc}` | `rules/json.md` |
 | `.github/workflows/**/*.{yaml,yml}` | `rules/github_workflows.md` |
 | `.github/**/*.{yaml,yml}` | `rules/github_config.md` |
-| `**/*.{yaml,yml}` | `rules/yaml.md` |
 | `**/*.java` | `rules/java.md` |
 | `**/*.go` | `rules/go.md` |
 | `**/*.{ftl,ftlh,ftlx}` | `rules/freemarker.md` |
@@ -68,7 +66,7 @@ On top of the sections above, each manifest file gets the first matching file be
 | `**/*.erb` | `rules/erb.md` |
 | `**/*.ets` | `rules/arkts.md` |
 | `**/*.astro` | `rules/astro.md` |
-| `**/*.{ts,js,tsx,jsx,mjs,cjs,mts,cts}` | `rules/ts_js_tsx_jsx.md` |
+| `**/*.{ts,js,tsx,jsx,mjs,cjs,mts,cts,vue,svelte}` | `rules/ts_js_tsx_jsx.md` |
 | `**/*.{kt,kts}` | `rules/kotlin.md` |
 | `**/*.scala` | `rules/scala.md` |
 | `**/*.{fs,fsi,fsx}` | `rules/fsharp.md` |
@@ -76,6 +74,7 @@ On top of the sections above, each manifest file gets the first matching file be
 | `**/*.rs` | `rules/rust.md` |
 | `**/*.{cpp,cc,cxx,hpp,hxx}` | `rules/cpp.md` |
 | `**/*.c` | `rules/c.md` |
+| `**/*.h` | `rules/cpp.md` when the repo has C++ sources, else `rules/c.md` |
 | `**/*.{cu,cuh}` | `rules/cuda_hip.md` |
 | `**/*.hip` | `rules/cuda_hip.md` |
 | `**/*.{py,pyi,ipynb}` | `rules/python.md` |
@@ -109,7 +108,7 @@ On top of the sections above, each manifest file gets the first matching file be
 | `**/*.{re,rei}` | `rules/ocaml.md` |
 | `**/*.{v,sv,vh}` | `rules/verilog.md` |
 | `**/*.{vhd,vhdl}` | `rules/vhdl.md` |
-| `**/*.m` | `rules/matlab.md` |
+| `**/*.m` | `rules/objc.md` when the repo has `.h` files, else `rules/matlab.md` |
 | `**/*.mm` | `rules/objc.md` |
 | `**/*.sol` | `rules/solidity.md` |
 | `**/*.vy` | `rules/vyper.md` |

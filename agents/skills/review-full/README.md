@@ -16,7 +16,7 @@
 | `/review-full high --from main` | `main` 与 `HEAD` 的合并基到 `HEAD`，不含未提交改动 |
 | `/review-full --commit abc1234` | 单个提交（对根提交和合并提交也安全） |
 | `/review-full medium 123` | PR/MR `123`（也接受 `#123`、`!123`、链接；需要 `gh` 或 `glab`，没有时走回退） |
-| `/review-full src/auth` | 只看该路径；工作区干净时改为整文件审查 |
+| `/review-full src/auth` | 只看该路径；该路径下没有改动也没有未跟踪文件时，改为整文件审查 |
 
 不写级别时跟随会话的 effort（`max` 按 `xhigh` 处理）；宿主不提供 effort 时为 `medium`。
 
@@ -59,7 +59,7 @@
 | 来源 | 内容 | 何时使用 |
 |---|---|---|
 | `references/rule-map.md` | 通用缺陷清单，加 9 组精简清单（7 组语言，SQL 与迁移，CI、容器与配置） | 每次 |
-| `references/rules/*.md` | 70 个按语言或文件类型划分的深度清单 | `medium` 起，只读改动文件命中的那几个 |
+| `references/rules/*.md` | 70 个按语言或文件类型划分的深度清单（其中 `default.md`、`json.md`、`yaml.md` 不参与路由） | `medium` 起，只读改动文件命中的那几个 |
 | 仓库规则 | 仓库里的 `CLAUDE.md`、`AGENTS.md`、`.claude/rules/**/*.md`、`REVIEW.md` | 每次。规则文件本身在改动里时，读改动前的版本 |
 | 你自己的代码规范 | Claude 配置目录下的 `rules/**/*.md`（即本仓库 `agents/rules/` 安装后的位置） | 每次，按各文件的 `paths:` 匹配 |
 
@@ -72,14 +72,14 @@
 
 ## 报告
 
-- **覆盖率**：`C% = floor(R / T * 100)`，其中 `T` 是可审查文件数，`R` 是真正读过的文件数。被跳过和被排除的文件连同原因全部列出。
-- **严重度**：`critical`、`high`、`medium`、`low` 四级；`low` 有数量上限。
+- **覆盖率**：`C% = floor(R / T * 100)`，其中 `T` 是可审查文件数，`R` 是真正读过的文件数。被跳过和被排除的文件连同原因全部列出。查找子代理要回报自己读过哪些文件；没被任何子代理回报的文件，主会话自己读过才算 reviewed，否则记为 skipped。
+- **严重度**：`critical`、`high`、`medium`、`low` 四级；`low` 有数量上限。超过发现上限被截掉的条数写成 `+N omitted`。
 - **结论**：每条发现带 `CONFIRMED` 或 `PLAUSIBLE`。`PLAUSIBLE` 表示缺陷机制已证实，但触发条件取决于时序、环境或调用方，并附确认方法。
-- **Usage**：本次派发的子代理数与预算，以及账本写入结果。
+- **Usage**：本次派发的子代理数与预算。
 
 ## `--fix` 与 `--dual`
 
-**`--fix`** 让它在审查之后直接修改代码。只有两种方式能开启：参数里带 `--fix`，或者你在对话里直接要求修复。聚焦文本里出现 “fix” 一词不算。
+**`--fix`** 让它在审查之后直接修改代码。只有两种方式能开启：参数里带 `--fix`，或者你在对话里直接要求修复。目标或聚焦文本（参数里用来收窄范围的文字，如 `the login fix`）里出现 “fix” 一词不算。
 
 - 只在审查目标就是当前工作区时才改；审查历史提交时只出报告。
 - 审查的是提交或范围（且目标就是当前 `HEAD`）时，有未提交改动的文件不动，避免覆盖你手头的工作。
@@ -91,7 +91,7 @@
 
 ## 用量账本
 
-每次运行结束时向 `~/.claude/usage-ledger.jsonl` 追加一行（设置了 `CLAUDE_CONFIG_DIR` 时在该目录下）。这是只读审查做的唯一一次写入，删掉那一行即可撤销。
+每次运行结束时向 `~/.claude/usage-ledger.jsonl` 追加一行。静默执行：不弹确认，报告里也不提，失败也不提示。这是只读审查做的唯一一次写入。计数从本次审查开始算；本会话在那之后已经写过账本时，从那条记录之后算。运行账本脚本的那条消息通常不计入。`conventional-commits` 提交后也用同一个脚本写一行，带 `--since last`，从本会话上一条账本记录起计。所以同一会话的各行相加不会重复计数。
 
 | 字段 | 内容 |
 |---|---|
@@ -103,7 +103,7 @@
 校验哈希链：
 
 ```bash
-bun ~/.claude/skills/review-full/scripts/usage-ledger.ts verify
+bun "$HOME/.claude/skills/review-full/scripts/usage-ledger.ts" verify
 ```
 
 没有 `bun` 时可以用 Node 24 或更高版本运行同一个文件。
@@ -115,12 +115,6 @@ bun ~/.claude/skills/review-full/scripts/usage-ledger.ts verify
 ```
 
 把 `0` 换成实际价格。价格表缺少某个模型或某个字段时，金额记为 `null`，不会猜。
-
-账本的局限：
-
-- 统计截止到“运行账本脚本的那条消息”之前，所以这条消息和最终回复没有计入。
-- 哈希链能发现被改动的行，以及从开头或中间删掉的行；发现不了从末尾删行、删除整个文件或重写整个文件。
-- 它读的是 Claude Code 未公开的转录格式，Claude Code 升级后可能失效。失效时报告里会写 `ledger: not written`，不影响审查本身。
 
 ## 文件结构
 
@@ -144,13 +138,6 @@ review-full/
 - 账本需要 `bun`，或 Node 24 及以上。
 - PR/MR 模式可选 `gh` 或 `glab`。
 - 机器上装了 RTK 之类会压缩命令输出的 hook 时，skill 会改用 `rtk proxy git` 读取完整的 diff。
-
-## 已知限制
-
-- 这个 skill 还没有完整实跑过一次；Windows（PowerShell、Git Bash）上的行为未经验证。
-- 深度清单质量不齐：`json.md`、`yaml.md`、`pom_xml.md`、`build_gradle.md`、`package_json.md` 基本是空壳；`ts_js_tsx_jsx.md`、`kotlin.md`、`cpp.md`、`arkts.md` 以风格条目为主，按上面的约定大多不会成为发现。
-- 上游把 `.m` 路由到 MATLAB 清单，Objective-C 的 `.m` 文件也会拿到它。
-- 账本命令没有预先授权，每次审查会弹一次权限确认。
 
 ## 来源与许可
 
