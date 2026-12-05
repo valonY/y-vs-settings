@@ -1,6 +1,6 @@
 # Domain & Language Review Checklists
 
-100% self-contained defect checklists for Angle D. Use Claude Code tools (`Read`, `Grep`, `Glob`) on clean working-tree targets, or `git-cross-platform.md` Section 4 canonical `show`/`grep` on non-`HEAD`/dirty targets.
+Defect checklists for Angle D: the compact sections below, plus the deep checklists under `rules/` that Section 1 routes to at `medium`+. Use Claude Code tools (`Read`, `Grep`, `Glob`) on clean working-tree targets, or `git-cross-platform.md` Section 4 canonical `show`/`grep` on non-`HEAD`/dirty targets.
 
 ## Checklist Principles
 
@@ -32,6 +32,92 @@ Normalize `\` to `/` before matching. For each manifest file, apply **Section 2 
 | `**/migrations/**`, `**/Migrations/**`, `**/*.{sql,prisma}` | **Section 9 — SQL, Schemas & Migrations** |
 | `**/*{mapper,Mapper,dao,Dao}*.xml` | **Section 6 (XML SQL `${}` vs `#{}`) + Section 9** |
 | `**/build.gradle*`, `**/pom.xml`, `**/package.json`, `**/Cargo.toml`, `.github/workflows/**/*.{yml,yaml}`, `**/.gitlab-ci.yml`, `**/Jenkinsfile*`, `**/Dockerfile*`, `**/*.{tf,hcl,yml,yaml,json,toml,xml}` | **Section 11 — CI, Containers, IaC & Config** |
+
+### Deep Checklists (`medium`+; First Match Wins)
+
+On top of the sections above, each manifest file gets the first matching file below, read from the `rules/` directory next to this file. Read each distinct file once. No match: no deep checklist.
+
+- **Role**: a deep checklist lists places to look in one language or file type. The Checklist Principles above still decide what is a finding: its spelling, naming, comment, and formatting items are findings only when a quoted trusted rule requires them.
+- **Its own reporting notes** ("favor precision", "stay silent when context is unclear", "do not report X") scope its own items. They never suppress a defect that another angle or section finds, and never change this skill's levels, caps, or contracts: an unclear case still goes to Phase 3, which decides.
+- **Source-tool leftovers**: the files were written for another review tool. `file_read` / `code_search` mean a revision-safe read / search, and `OCR` is that tool. Their severity words (`blocking`, `non-blocking`, `minor`), output grouping, and workflow steps do not apply: this skill's severities, report format, and phases do.
+- **Source**: adapted from alibaba/open-code-review `internal/config/rules/system_rules.json` (Apache-2.0; licence text in `rules/LICENSE-open-code-review`), one Markdown file per rule entry. `rules/default.md` is its catch-all and is not routed: Section 2 replaces it.
+
+| Repo-relative glob | Deep checklist |
+|---|---|
+| `**/*.properties` | `rules/properties.md` |
+| `**/*{mapper,dao}*.xml` | `rules/mapper_dao_xml.md` |
+| `**/pom.xml` | `rules/pom_xml.md` |
+| `**/build.gradle` | `rules/build_gradle.md` |
+| `**/package.json` | `rules/package_json.md` |
+| `**/Cargo.toml` | `rules/cargo_toml.md` |
+| `**/Move.toml` | `rules/move_toml.md` |
+| `**/*.move` | `rules/move.md` |
+| `**/composer.json` | `rules/composer_json.md` |
+| `**/*.{json,json5,jsonc}` | `rules/json.md` |
+| `.github/workflows/**/*.{yaml,yml}` | `rules/github_workflows.md` |
+| `.github/**/*.{yaml,yml}` | `rules/github_config.md` |
+| `**/*.{yaml,yml}` | `rules/yaml.md` |
+| `**/*.java` | `rules/java.md` |
+| `**/*.go` | `rules/go.md` |
+| `**/*.{ftl,ftlh,ftlx}` | `rules/freemarker.md` |
+| `**/*.{hbs,mustache}` | `rules/handlebars_mustache.md` |
+| `**/*.{jinja2,j2}` | `rules/jinja.md` |
+| `**/*.pug` | `rules/pug.md` |
+| `**/*.{ejs,liquid,njk}` | `rules/ejs_liquid_njk.md` |
+| `**/*.{haml,slim}` | `rules/haml_slim.md` |
+| `**/*.erb` | `rules/erb.md` |
+| `**/*.ets` | `rules/arkts.md` |
+| `**/*.astro` | `rules/astro.md` |
+| `**/*.{ts,js,tsx,jsx,mjs,cjs,mts,cts}` | `rules/ts_js_tsx_jsx.md` |
+| `**/*.{kt,kts}` | `rules/kotlin.md` |
+| `**/*.scala` | `rules/scala.md` |
+| `**/*.{fs,fsi,fsx}` | `rules/fsharp.md` |
+| `**/*.cs` | `rules/csharp.md` |
+| `**/*.rs` | `rules/rust.md` |
+| `**/*.{cpp,cc,cxx,hpp,hxx}` | `rules/cpp.md` |
+| `**/*.c` | `rules/c.md` |
+| `**/*.{cu,cuh}` | `rules/cuda_hip.md` |
+| `**/*.hip` | `rules/cuda_hip.md` |
+| `**/*.{py,pyi,ipynb}` | `rules/python.md` |
+| `**/*.{rb,rake}` | `rules/ruby.md` |
+| `**/*.gemspec` | `rules/ruby.md` |
+| `**/{Gemfile,Rakefile}` | `rules/ruby.md` |
+| `**/*.{php,phtml}` | `rules/php.md` |
+| `**/*.proto` | `rules/protobuf.md` |
+| `**/*.po` | `rules/po.md` |
+| `**/*.pot` | `rules/pot.md` |
+| `**/*.{graphql,gql}` | `rules/graphql.md` |
+| `**/*.prisma` | `rules/prisma.md` |
+| `**/*.jl` | `rules/julia.md` |
+| `**/*.R` | `rules/r.md` |
+| `**/*.{tf,tofu,hcl,tfvars}` | `rules/terraform.md` |
+| `**/*.bicep` | `rules/bicep.md` |
+| `**/*.dhall` | `rules/dhall.md` |
+| `**/*.nix` | `rules/nix.md` |
+| `**/*.{hs,lhs}` | `rules/haskell.md` |
+| `**/*.{nim,nims,nimble}` | `rules/nim.md` |
+| `**/*.swift` | `rules/swift.md` |
+| `**/*.nu` | `rules/nushell.md` |
+| `**/*.elm` | `rules/elm.md` |
+| `**/*.{jsonnet,libsonnet}` | `rules/jsonnet.md` |
+| `**/*.zig` | `rules/zig.md` |
+| `**/*.thrift` | `rules/thrift.md` |
+| `**/*.{bzl,bazel,star}` | `rules/starlark.md` |
+| `**/{BUILD,WORKSPACE}` | `rules/starlark.md` |
+| `**/*.capnp` | `rules/capnp.md` |
+| `**/*.{ml,mli}` | `rules/ocaml.md` |
+| `**/*.{re,rei}` | `rules/ocaml.md` |
+| `**/*.{v,sv,vh}` | `rules/verilog.md` |
+| `**/*.{vhd,vhdl}` | `rules/vhdl.md` |
+| `**/*.m` | `rules/matlab.md` |
+| `**/*.mm` | `rules/objc.md` |
+| `**/*.sol` | `rules/solidity.md` |
+| `**/*.vy` | `rules/vyper.md` |
+| `**/*.rego` | `rules/rego.md` |
+| `**/*.{glsl,hlsl,wgsl,metal}` | `rules/shader.md` |
+| `**/*.{ps1,psm1,psd1}` | `rules/powershell.md` |
+| `**/*.{clj,cljs,cljc,edn}` | `rules/clojure.md` |
+| `**/*.sql` | `rules/sql.md` |
 
 ## 2. Universal Defect Checklist (All Files)
 

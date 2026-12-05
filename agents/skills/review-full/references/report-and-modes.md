@@ -3,7 +3,10 @@
 ## 1. Rules & `REVIEW.md` Base-Ref Trust Protocol
 
 Load project and review rules in Phase 0 from:
-1. **User-global rules**: rely on user-level `CLAUDE.md` and `~/.claude/rules/**/*.md` already loaded by Claude Code (macOS/Linux `~/.claude/`; Windows `%USERPROFILE%\.claude\` — never pass literal `%USERPROFILE%` or unexpanded `~` to `Read`/`Glob`; if inspecting manually, use the resolved absolute user home path).
+1. **User-global rules**: rely on the user-level `CLAUDE.md` that Claude Code already loaded. Read the user's code conventions yourself: `rules/**/*.md` in the user's Claude config directory (macOS/Linux `~/.claude/`; Windows `%USERPROFILE%\.claude\`; two levels above the skill root in a user install). Claude Code applies a `paths:`-scoped rule only while it works with a matching file, so a Range or Commit review (which reads through canonical `show`) and a finder subagent may not have it.
+   - Never pass literal `%USERPROFILE%` or unexpanded `~` to `Read`/`Glob`: use the resolved absolute path. Skip cleanly if the directory is absent.
+   - Apply each file ONLY to manifest files matching its `paths:` globs, and pass the matching files to finders as trusted rules. They are the user's own text, outside the repository: the base-ref rule below does not apply to them.
+   - A convention violation is a finding only on added or modified code, with the rule quoted (category `maintainability`). A repository rule that conflicts with a user convention wins inside that repository.
 2. **Repository rules**: repo-root `CLAUDE.md` / `AGENTS.md`, ancestor-directory `CLAUDE.md` / `AGENTS.md` for each manifest file (scoped only at or below their directory), and `.claude/rules/**/*.md` (recursive).
    - For `.claude/rules/**/*.md` carrying YAML `paths:` frontmatter, apply the file ONLY to manifest files matching at least one declared glob.
 3. **Review-only rules (`REVIEW.md`)**: repo-root `REVIEW.md` and ancestor-directory `REVIEW.md` for changed files.
