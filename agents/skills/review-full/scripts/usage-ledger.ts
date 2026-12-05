@@ -5,7 +5,11 @@
 // Runs on Bun, on Windows, macOS and Linux. A Node version that runs TypeScript
 // directly also works: the file uses only syntax that type stripping can erase.
 //   usage-ledger.ts record --skill <name> --session <id> --event "<text>"
-//                          [--since <ISO time>] [--ledger <path>] [--prices <path>]
+//                          [--since <ISO time>|last] [--ledger <path>] [--prices <path>]
+// --since sets where the count starts. Default: the skill's latest start in the transcript, or
+// the session's previous ledger line when that is later. `last`: the session's previous ledger
+// line, or the whole session when it has none. Either way, records of one session never count
+// a message twice.
 //   usage-ledger.ts verify [--ledger <path>]
 
 import { createHash } from "node:crypto";
@@ -19,8 +23,14 @@ const GENESIS = "genesis";
 /** Characters not allowed in `--event`; each is replaced, so the text is safe in every shell and viewer. */
 const EVENT_UNSAFE = /[^A-Za-z0-9 ._:=/-]/g;
 
+/** Characters not allowed in `--session`: the id names a transcript file, so it holds no path characters. */
+const SESSION_UNSAFE = /[^A-Za-z0-9_-]/g;
+
 /** Model id on the rows Claude Code writes itself (an API error notice). They carry no usage and are not counted. */
 const SYNTHETIC_MODEL = "<synthetic>";
+
+/** `--since` value that starts the count at the session's previous ledger line. */
+const SINCE_LAST = "last";
 
 /** Option names `record` accepts. */
 const RECORD_OPTIONS = ["skill", "session", "event", "since", "ledger", "prices"];
@@ -104,6 +114,20 @@ interface LedgerEntry {
   event: LedgerEvent;
   cost: Cost;
   signature: Signature;
+}
+
+/**
+ * Where a record's count starts. `skill`: the later of the skill's latest start in the transcript
+ * and `floor` (the session's previous ledger line, null when none).
+ * `fixed`: `start` (null counts the whole session), described by `scope`.
+ */
+type Window = { mode: "skill"; floor: string | null } | { mode: "fixed"; start: string | null; scope: string };
+
+/** The later of two ISO times; null only when both are null. */
+function laterOf(a: string | null, b: string | null): string | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return a > b ? a : b;
 }
 
 /** Result of a chain check. `brokenAt` is the 1-based number of the first bad line. */
@@ -285,7 +309,7 @@ type PriceTable = Record<string, Partial<Tokens> | undefined>;
 function readPrices(pricesPath: string): PriceTable | null {
   if (!existsSync(pricesPath)) return null;
   try {
-    const table: unknown = JSON.parse(readFileSync(pricesPath, "utf8").replace(/^﻿/, ""));
+    const table: unknown = JSON.parse(readFileSync(pricesPath, "utf8").replace(/^\uFEFF/, ""));
     if (table !== null && typeof table === "object") return table as PriceTable;
   } catch {
     // Reported below, together with JSON that is not an object.
@@ -314,17 +338,15 @@ function priceUsd(models: Record<string, Tokens>, pricesPath: string): number | 
   return Number.isFinite(usd) ? usd : null;
 }
 
-/**
- * Builds the `cost` block of one skill run from the session's transcripts.
- * `since` (ISO time) overrides the detected start of the skill.
- */
-function costOf(sessionId: string, skill: string, since: string | null, pricesPath: string): Cost {
-  const transcript = sessionId.startsWith("${") ? null : findTranscript(sessionId);
+/** Builds the `cost` block of one skill run from the session's transcripts, counted from `window`. */
+function costOf(sessionId: string, skill: string, window: Window, pricesPath: string): Cost {
+  const transcript = findTranscript(sessionId);
   if (!transcript) {
     return { source: "unavailable", reason: "session transcript not found", total_tokens: null, usd: null };
   }
   const rows = readTranscript(transcript);
-  const start = since ?? latestStart(rows, skill);
+  const start = window.mode === "skill" ? laterOf(latestStart(rows, skill), window.floor) : window.start;
+  const skillScope = start ? `since ${start}` : "whole session (skill start not found)";
   const tally = new TokenTally();
   tally.add(rows, start);
   let subagents = 0;
@@ -341,8 +363,8 @@ function costOf(sessionId: string, skill: string, since: string | null, pricesPa
   }
   return {
     source: "claude-code transcript",
-    scope: start ? `since ${start}` : "whole session (skill start not found)",
-    excludes: "the message that runs this command and every later one",
+    scope: window.mode === "skill" ? skillScope : window.scope,
+    excludes: "usually the message that runs this command",
     subagents,
     models,
     total_tokens: total,
@@ -387,7 +409,7 @@ class Ledger {
   append(time: string, event: LedgerEvent, cost: Cost): string {
     const text = this.#text();
     const last = nonEmptyLines(text).at(-1);
-    const prev = last === undefined ? GENESIS : (JSON.parse(last) as LedgerEntry).signature.hash;
+    const prev = last === undefined ? GENESIS : (JSON.parse(last) as Partial<LedgerEntry> | null)?.signature?.hash;
     if (!prev) throw new Error("last ledger line has no hash; run verify");
     const entry: LedgerEntry = { time, event, cost, signature: { signer: signer(), prev } };
     const hash = Ledger.hashOf(entry);
@@ -397,6 +419,21 @@ class Ledger {
     mkdirSync(dirname(this.#path), { recursive: true });
     appendFileSync(this.#path, `${lineBreak}${JSON.stringify(entry)}\n`);
     return hash;
+  }
+
+  /** Time of the session's last ledger line; null when it has none. A line that is not JSON is skipped (verify reports it). */
+  lastTime(session: string): string | null {
+    let time: string | null = null;
+    for (const line of nonEmptyLines(this.#text())) {
+      let entry: LedgerEntry | null = null;
+      try {
+        entry = JSON.parse(line) as LedgerEntry;
+      } catch {
+        continue;
+      }
+      if (entry?.event?.session === session) time = entry.time;
+    }
+    return time;
   }
 
   /** Checks every line's own hash and its link to the line before. */
@@ -421,16 +458,38 @@ class Ledger {
   }
 }
 
+/** A `--since` time in UTC ISO form, the form of transcript times, so that the two compare as text. Throws when it is not a time. */
+function utcIso(value: string): string {
+  const time = new Date(value);
+  if (Number.isNaN(time.getTime())) throw new Error(`--since is not a time: ${value}`);
+  return time.toISOString();
+}
+
+/** Resolves `--since`: absent, `last`, or an ISO time. */
+function windowOf(since: string | undefined, session: string, ledger: Ledger): Window {
+  if (since === undefined) return { mode: "skill", floor: ledger.lastTime(session) };
+  if (since !== SINCE_LAST) {
+    const start = utcIso(since);
+    return { mode: "fixed", start, scope: `since ${start}` };
+  }
+  const start = ledger.lastTime(session);
+  const scope = start ? `since previous ledger record ${start}` : "whole session (no earlier ledger record)";
+  return { mode: "fixed", start, scope };
+}
+
 /** `record`: appends one line for a skill run and prints a one-line result. */
 function record(options: Map<string, string>): void {
-  const skill = required(options, "skill");
-  const session = required(options, "session");
+  const skill = required(options, "skill").replace(EVENT_UNSAFE, "_");
+  const session = required(options, "session").replace(SESSION_UNSAFE, "_");
   const summary = required(options, "event").replace(EVENT_UNSAFE, "_").slice(0, 200);
   const ledgerPath = options.get("ledger") ?? join(configDir(), "usage-ledger.jsonl");
+  // A permission rule lets `record` run without a prompt, so it must not append to an arbitrary file.
+  if (!ledgerPath.endsWith(".jsonl")) throw new Error("--ledger must name a .jsonl file");
   const pricesPath = options.get("prices") ?? join(configDir(), "usage-ledger.prices.json");
-  const cost = costOf(session, skill, options.get("since") ?? null, pricesPath);
+  const ledger = new Ledger(ledgerPath);
+  const cost = costOf(session, skill, windowOf(options.get("since"), session, ledger), pricesPath);
   const event: LedgerEvent = { skill, summary, session, cwd: process.cwd() };
-  const hash = new Ledger(ledgerPath).append(new Date().toISOString(), event, cost);
+  const hash = ledger.append(new Date().toISOString(), event, cost);
   const tokens = cost.source === "unavailable" ? `tokens unknown (${cost.reason})` : `${cost.total_tokens} tokens`;
   const usd = cost.usd === null ? "" : ` · $${cost.usd}`;
   console.log(`written · ${tokens}${usd} · ${ledgerPath} · ${hash.slice(0, 12)}`);
