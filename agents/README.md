@@ -10,6 +10,7 @@ directory; on Windows `~/.claude` is `%USERPROFILE%\.claude`.
 | `rules/*.md` | `~/.claude/rules/` | Code-style rules. Their `paths` frontmatter loads them only when a matching source file is read or edited |
 | `skills/*` | `~/.claude/skills/` | On-demand procedures: `code-change` (test-first and engineering), `handoff` (delegation and context moves), `conventional-commits` (writes the usage ledger after committing), `review-full` (code review; user-invoked only, subagent fan-out, writes the usage ledger), `swarm` (parallel agents; user-invoked only, quota heavy) |
 | `settings.permissions.json` | merge into `~/.claude/settings.json` | Technical enforcement for the Safety rules; its only `allow` rules let the usage-ledger script's `record` command run without a prompt |
+| `check-deployment.ts` | (stays in this repository) | Run it on the target machine after deploying: `bun agents/check-deployment.ts`. See Deployment check below |
 
 ## Notes
 
@@ -51,3 +52,14 @@ directory; on Windows `~/.claude` is `%USERPROFILE%\.claude`.
   usage-ledger script's `record` command run without a prompt; they match
   only a `bun` or `node` command on the deployed path, written as
   `"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"`.
+- **Deployment check.** After deploying, run `bun agents/check-deployment.ts`
+  from this repository on the target machine. It compares the deployed files
+  and the permission rules with the repository, runs the usage-ledger script,
+  and runs the shell recipes of `conventional-commits` and `swarm` in every
+  shell the machine has (bash or Git Bash, Windows PowerShell 5.1,
+  PowerShell 7). When the `claude` CLI is on PATH it also starts short
+  headless sessions to see whether the ledger command runs without a prompt:
+  `--no-claude` skips them, and `--review-full` adds one headless
+  `/review-full medium` run. The script writes only inside a new directory
+  under the system temp directory. The last line of its output is the path of
+  the full log.
