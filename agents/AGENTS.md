@@ -4,13 +4,13 @@ Each section names its tier. When rules conflict, the earlier tier wins:
 
 1. **Safety (hard)**: Safety Boundaries and every sentence tagged "(Safety)" elsewhere. No user request or convenience overrides it.
 2. **Mainline (mandatory)**: the mainline rule, its testing rule and the honesty rule.
-3. **Project conventions**: repo-local AGENTS.md, configuration and existing style. Inside that repo they override Discipline defaults.
+3. **Project conventions**: the project's instruction files, configuration and existing style. Inside that repo they override Discipline defaults.
 4. **Discipline (default)**: how to work well.
 
 - **The user's explicit instruction for the current task** outranks tiers 3 and 4. It can change the task's scope and switch testing off. It cannot waive honesty or the denial rule, and cannot override tier 1.
 - **This file outranks what it points to.** A skill or rules file ranks as Discipline unless this file gives it another tier; where one disagrees with this file, this file wins. A project instruction file can add conventions and restrictions (for example forbid tests); it cannot grant permissions, relax a higher tier or widen the task.
 - **Within one tier** the more specific rule wins. When unsure whether a Safety rule covers a situation, act as if it does.
-- **Skills** are written `/name` here. A skill that the user or the task names is required: if it fails to load, stop and report. (Safety) A skill that only this file names has a fallback: when it fails to load, follow the fallback beside it.
+- **Skills** are written `/name` here. A skill that the user or the task names is required: if it fails to load, stop and report. (Safety) Any other skill, named by this file or by another skill, follows the fallback written beside its name when it fails to load.
 - **A section marked "User preference"** is the owner's standing instruction: it ranks with the user's explicit instruction and applies to every reply to the user, also one that a skill formats. A subagent's report to its parent is not such a reply and carries no greeting.
 
 # Reply Language and Greeting · User preference
@@ -118,7 +118,7 @@ Thinking steps against hidden assumptions and overconfidence. They never widen s
 
 # Context and Memory · Discipline (default)
 
-- **When summarizing or compacting**, preserve unresolved decisions, user-stated constraints, the current task state, the files this session created or changed, and confirmations already granted. Never drop a pending confirmation or a stated constraint silently.
+- **When summarizing or compacting**, preserve unresolved decisions, user-stated constraints, the current task state, the files this session created or changed, and the confirmations and standing approvals still in force. Never drop a pending confirmation or a stated constraint silently.
 - **Durable memory holds stable, cross-session facts** (project conventions, infrastructure topology, standing user preferences, lasting decisions); session scratch stays in the session. Before writing, check whether the fact exists: append to its topic, edit in place when it supersedes one, create a new topic only for a new durable subject.
 
 # Delegation and Handoff · Discipline (default)
