@@ -145,7 +145,7 @@ git --no-pager -c core.quotepath=false rev-parse --verify HEAD
     ```text
     glab mr view "<mr-id-or-url>"
     ```
-- Reject any returned ref starting with `-`. Resolve each side locally with `git --no-pager -c core.quotepath=false rev-parse --verify "<x>^{commit}"`: the returned OID first, then `"origin/<ref>"`, and the local branch name last (a local branch can be stale). Then continue as Range mode (Section B) with `--from <base> --to <head>`.
+- Reject any returned ref starting with `-`. Resolve each side locally with `git --no-pager -c core.quotepath=false rev-parse --verify "<x>^{commit}"`. When the CLI returned an OID, use only that OID: if it does not resolve, the commits are not fetched, so go to the fallback below, never to a branch name (a branch can be stale, and on a fork PR `"origin/<ref>"` is a different branch). Without an OID, try `"origin/<ref>"`, then the local branch name last. Then continue as Range mode (Section B) with `--from <base> --to <head>`.
 - **Fallback**: if `gh`/`glab` is unavailable/unauthenticated or fork/unfetched refs are missing locally, report clearly and ask the user to fetch or supply `--from <base> --to <head>` (or commit SHA).
 
 ### E. Explicit Paths & Clean-Tree Full-File Mode
@@ -174,6 +174,7 @@ Use `--numstat` (`added + deleted`) per modified manifest file (added and untrac
      git --no-pager -c core.quotepath=false diff --no-ext-diff --no-textconv --no-color --no-relative -U0 <spec> "--" ":(top,literal)<path>"
      ```
   2. Read every changed hunk + enclosing function sequentially in 200–300 line chunks via `Read(file_path, offset, limit)` (or `git --no-pager -c core.quotepath=false show "<target_ref>:<path>"` for non-`HEAD`/dirty targets; if Claude Code saves oversized stdout to a file path, read that file in chunks with `Read(offset, limit)`).
+- **Renamed with edits (`R0xx`)**: add `--find-renames` to the diff commands above and pass both paths, `"--" ":(top,literal)<old>" ":(top,literal)<new>"`. With the new path alone Git pairs nothing and prints the whole file as added, so every removed line is lost.
 - **Oversized file (`> 1,500` changed lines in a modified file, or `> 3,000` lines in a file read in full: added `A`, untracked, full-file)**: record `skipped: too_large (<N> lines)` — never skim and claim `reviewed`.
 - **Added (`A`) and untracked files**: read the whole file, up to 3,000 lines. Untracked: never call `git diff` (returns empty); after Section 2 exclusions, inspect directly via `Read`. Added: follow the target-revision rule below (`Read`, or `show "<target_ref>:<path>"`).
 - **Target Revision, Exact 1-Based Line Verification & Revision-Safe Cross-File Search**:
