@@ -487,12 +487,16 @@ function inWindow(row: TranscriptRow | null, since: string, until: string): row 
   return typeof row?.timestamp === "string" && row.timestamp >= since && row.timestamp <= until;
 }
 
-/** Lists the transcripts of the subagents a session started that changed since the window start: `<session>/subagents/agent-*.jsonl`. */
+/**
+ * Lists the transcripts of the subagents a session started that changed since the window start:
+ * `<session>/subagents/agent-*.jsonl`, sorted by name, since a directory listing has no fixed order
+ * and the order decides which edited files and directories a session names first.
+ */
 function subagentTranscripts(transcript: string, since: Date): string[] {
   const directory = join(transcript.replace(/\.jsonl$/, ""), "subagents");
   if (!existsSync(directory)) return [];
   const files: string[] = [];
-  for (const name of readdirSync(directory)) {
+  for (const name of readdirSync(directory).sort()) {
     if (!name.startsWith("agent-") || !name.endsWith(".jsonl")) continue;
     const file = join(directory, name);
     if ((statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) >= since.getTime()) files.push(file);
@@ -534,9 +538,10 @@ async function readSubagents(file: string, window: TimeWindow, session: Session)
   }
 }
 
-/** Orders transcript files by creation, oldest first. */
+/** Orders transcript files by creation, oldest first; files created at the same time by path, since a directory listing has no fixed order. */
 function byCreation(a: TranscriptFile, b: TranscriptFile): number {
-  return a.created - b.created;
+  if (a.created !== b.created) return a.created - b.created;
+  return a.file < b.file ? -1 : 1;
 }
 
 /**
@@ -732,7 +737,11 @@ class GitHistory {
   }
 }
 
-/** The most recently changed transcript of each project under `<config>/projects`, whatever its age. */
+/**
+ * The most recently changed transcript of each project under `<config>/projects`, whatever its age.
+ * They are sorted by path: a directory listing has no fixed order, and the order decides where a
+ * repository stands in the commit lists and which of its checkouts stands for it.
+ */
 function latestTranscripts(): string[] {
   const projects = join(configDir(), "projects");
   if (!existsSync(projects)) return [];
@@ -752,7 +761,7 @@ function latestTranscripts(): string[] {
     }
     if (latest) files.push(latest);
   }
-  return files;
+  return files.sort();
 }
 
 /** The working directory of a transcript: the first `cwd` one of its rows carries. Null when no row has one. */
