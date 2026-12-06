@@ -31,7 +31,7 @@ This skill adds procedure to the global AGENTS.md. The test-first part ranks as 
 The verification floor still applies in every case.
 
 - **Trivial change with no behaviour change** (a rename, a comment, a log message, formatting): the floor only.
-- **Behaviour-preserving change** (refactor, dependency upgrade, performance work): the existing tests for the changed files are the check. Run them before and after. If none exist, say so and propose one characterization test; do not write it unasked.
+- **Behaviour-preserving change** (refactor, dependency upgrade, performance work): the existing tests for the changed files are the direct check. Run them once before the change, to know what already fails, and once after it. If none exist, say so and propose one characterization test; do not write it unasked.
 - **Nothing to assert** (docs, configuration, styling, an exploratory spike), or **no test runner in the project**: use the smallest direct check of the result (run the command, open the page) and say which one you used. Setting up a test framework or runner is the user's decision: propose it, do not build it.
 
 ## Worked example
