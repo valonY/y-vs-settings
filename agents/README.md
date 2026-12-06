@@ -8,8 +8,8 @@ directory; on Windows `~/.claude` is `%USERPROFILE%\.claude`.
 | `AGENTS.md` | `~/.claude/AGENTS.md` | Always-loaded core. It names the skill to load for each procedure and keeps the essential rules itself, so they hold when a skill does not load |
 | (create on the target) | `~/.claude/CLAUDE.md` | Two lines: `@AGENTS.md` and `@RTK.md` (the second only where RTK is installed). Claude Code does not load a user-level `AGENTS.md` by itself |
 | `rules/*.md` | `~/.claude/rules/` | Code-style rules. Their `paths` frontmatter loads them only when a matching source file is read or edited |
-| `skills/*` | `~/.claude/skills/` | On-demand procedures: `code-change` (test-first and engineering), `handoff` (delegation and context moves), `conventional-commits` (writes the usage ledger after committing), `review-full` (code review; user-invoked only, subagent fan-out, writes the usage ledger), `swarm` (parallel agents; user-invoked only, quota heavy), `grilling` (interview about a plan or design; user-invoked only, read-only) |
-| `settings.permissions.json` | merge into `~/.claude/settings.json` | Technical enforcement for the Safety rules; its only `allow` rules let the usage-ledger script's `record` command run without a prompt |
+| `skills/*` | `~/.claude/skills/` | On-demand procedures: `code-change` (test-first and engineering), `handoff` (delegation and context moves), `conventional-commits` (writes the usage ledger after committing), `review-full` (code review; user-invoked only, subagent fan-out, writes the usage ledger), `swarm` (parallel agents; user-invoked only, quota heavy), `grilling` (interview about a plan or design; user-invoked only, read-only), `kpi` (report of the last n days of work, from the session transcripts and git history; user-invoked only, read-only) |
+| `settings.permissions.json` | merge into `~/.claude/settings.json` | Technical enforcement for the Safety rules; its `allow` rules let two scripts run without a prompt: the usage-ledger script's `record` command and the `kpi` digest script |
 | `check-deployment.ts` | (stays in this repository) | Run it on the target machine after deploying: `bun agents/check-deployment.ts`. See Deployment check below |
 
 ## Notes
@@ -48,10 +48,12 @@ directory; on Windows `~/.claude` is `%USERPROFILE%\.claude`.
   not cover the PowerShell tool. Pattern rules are best effort, not a security
   boundary; the Safety rules in `AGENTS.md` still apply. The `deny` rule also
   blocks a commit whose inline message text contains `--no-verify`; pass such
-  a message with `git commit -F <file>`. The only `allow` rules let the
-  usage-ledger script's `record` command run without a prompt; they match
-  only a `bun` or `node` command on the deployed path, written as
-  `"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"`.
+  a message with `git commit -F <file>`. The `allow` rules let two scripts
+  run without a prompt: the usage-ledger script's `record` command, and the
+  `kpi` digest script, which only reads. They match only a `bun` or `node`
+  command on the deployed path, written as
+  `"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"` or
+  `"$HOME/.claude/skills/kpi/scripts/kpi-digest.ts"`.
 - **Deployment check.** After deploying, run `bun agents/check-deployment.ts`
   from this repository on the target machine. It compares the deployed files
   and the permission rules with the repository, runs the usage-ledger script,
