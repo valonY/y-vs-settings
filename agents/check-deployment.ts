@@ -4,7 +4,7 @@
  *
  * Run it on the target machine after copying the files to `~/.claude`:
  *
- *   bun agents/check-deployment.ts [--no-claude] [--review-full] [--settings <file>] [--keep]
+ *   bun agents/check-deployment.ts [--no-claude] [--review-full] [--settings <file>] [--keep] [--debug]
  *
  * It compares the deployed files with this repository, reads the permission rules in
  * `settings.json`, runs the usage-ledger script, and runs the shell recipes of
@@ -35,8 +35,35 @@ import {
 import { homedir, release, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { styleText } from "node:util";
 
-declare const Bun: { which(command: string): string | null; version: string };
+declare const Bun: {
+  which(command: string): string | null;
+  version: string;
+  color(input: string, format: "ansi" | "ansi-16" | "ansi-256" | "ansi-16m"): string | null;
+};
+
+/** Log severity used to color terminal output: info (blue), warn (yellow), error (red), debug (green). */
+type LogLevel = "info" | "warn" | "error" | "debug";
+
+/** Foreground hex color for each log level, resolved through `Bun.color` when the terminal supports color. */
+const LEVEL_COLOR: Record<LogLevel, string> = {
+  info: "#3b82f6",
+  warn: "#e6d200",
+  error: "#ef4444",
+  debug: "#22c55e",
+};
+
+/** Fallback `node:util` `styleText` color names when `Bun.color` returns empty. */
+const FALLBACK_COLOR: Record<LogLevel, "blue" | "yellow" | "red" | "green"> = {
+  info: "blue",
+  warn: "yellow",
+  error: "red",
+  debug: "green",
+};
+
+/** ANSI foreground reset so `Bun.color` composes cleanly with `styleText` modifiers. */
+const RESET_FG = "\x1b[39m";
 
 /**
  * Outcome of one check.
@@ -87,7 +114,7 @@ const REVIEW_BUDGET_USD = "10";
 /** Largest output kept from one command, in bytes. */
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
-/** Lines printed from one output block, and from one script. */
+/** Lines printed from one output block, and from one script (log file and `--debug`). */
 const BLOCK_LINES = 40;
 const SCRIPT_LINES = 80;
 
@@ -144,6 +171,8 @@ interface Options {
   settings: string | null;
   /** Keep the sandbox directory. */
   keep: boolean;
+  /** Also print debug logs (environment facts, scripts, command output) to the terminal. */
+  debug: boolean;
 }
 
 /** One recorded verdict. */
@@ -230,56 +259,146 @@ interface HeadlessRun {
 /** How one deployed file compares with its source. `eol`: same text, different line endings. */
 type FileState = "same" | "eol" | "different" | "missing";
 
-/** Collects the log: prints each line, appends it to the log file, and keeps the verdicts. */
+/** True when stdout accepts ANSI color sequences, following `node:util`'s TTY / `NO_COLOR` / `FORCE_COLOR` rules. */
+function colorEnabled(): boolean {
+  return styleText("blue", "x") !== "x";
+}
+
+/** Colors `text` for the terminal using `Bun.color` and `styleText`. */
+function paintText(level: LogLevel, text: string, style?: "bold" | "dim"): string {
+  const fg = Bun.color(LEVEL_COLOR[level], "ansi");
+  if (!fg) return styleText(style ? [style, FALLBACK_COLOR[level]] : FALLBACK_COLOR[level], text);
+  const colored = `${fg}${text}${RESET_FG}`;
+  return style ? styleText(style, colored) : colored;
+}
+
+/** Maps a check verdict to its terminal color level. */
+function verdictLevel(verdict: Verdict): LogLevel {
+  if (verdict === "FAIL") return "error";
+  if (verdict === "WARN") return "warn";
+  if (verdict === "PASS") return "debug";
+  return "info";
+}
+
+/** Plain text form of one verdict line. */
+function formatResult(id: string, verdict: Verdict, title: string, detail: string): string {
+  return `  [${verdict}] ${id} · ${title}${detail ? ` -- ${detail}` : ""}`;
+}
+
+/** Collects the log: writes the full plain log to disk, prints concise colored output to the terminal, and keeps verdicts. */
 class Report {
   private readonly results: CheckResult[] = [];
+  private readonly useColor = colorEnabled();
 
-  constructor(readonly logPath: string) {
+  constructor(
+    readonly logPath: string,
+    private readonly debugMode = false,
+  ) {
     writeFileSync(logPath, "");
   }
 
-  /** Prints one line and appends it to the log file. */
-  line(text = ""): void {
-    console.log(text);
+  /** Appends one plain line to the log file and prints it to the terminal with `level` color. */
+  line(text = "", level: LogLevel = "info", style?: "bold" | "dim"): void {
     appendFileSync(this.logPath, `${text}\n`);
+    console.log(text === "" ? "" : this.paint(level, text, style));
   }
 
-  /** Prints a labelled, indented block of output, cut to `limit` lines. Prints nothing for empty text. */
-  block(label: string, text: string, limit = BLOCK_LINES): void {
+  /** Appends one verbose line to the log file; prints it in green only when `--debug` is set. */
+  debug(text: string): void {
+    appendFileSync(this.logPath, `${text}\n`);
+    if (this.debugMode) console.log(this.paint("debug", text, "dim"));
+  }
+
+  /**
+   * Appends a labelled, indented block to the log file (up to `limit` lines); prints it to the
+   * terminal only when `--debug` is set, colored by `level`. Prints nothing for empty text.
+   */
+  block(label: string, text: string, limit = BLOCK_LINES, level: LogLevel = "debug"): void {
     const lines = text.replace(/\r/g, "").split("\n");
     while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
     if (lines.length === 0) return;
-    this.line(`    ${label}:`);
-    for (const line of lines.slice(0, limit)) this.line(`      | ${line}`);
-    if (lines.length > limit) this.line(`      | ... ${lines.length - limit} more lines`);
+    this.appendBlock(label, lines, limit);
+    if (!this.debugMode) return;
+    const style = level === "debug" ? "dim" : undefined;
+    console.log(this.paint(level, `    ${label}:`, style));
+    for (const line of lines.slice(0, limit)) console.log(this.paint(level, `      | ${line}`, style));
+    if (lines.length > limit) console.log(this.paint(level, `      | ... ${lines.length - limit} more lines`, "dim"));
   }
 
-  /** Prints the heading of a check group. */
+  /** Prints the heading of a check group. `covers` goes to the log file and appears on the terminal with `--debug`. */
   section(check: Check): void {
     this.line();
-    this.line(`== ${check.id} · ${check.title} ==`);
-    this.line(`   covers: ${check.covers}`);
+    this.line(`== ${check.id} · ${check.title} ==`, "info", "bold");
+    this.debug(`   covers: ${check.covers}`);
   }
 
   /** Records a verdict and prints it. */
   result(id: string, verdict: Verdict, title: string, detail = ""): void {
     this.results.push({ id, verdict, title, detail });
-    this.line(`  [${verdict}] ${id} · ${title}${detail ? ` -- ${detail}` : ""}`);
+    this.emitResult(id, verdict, title, detail);
   }
 
   /** Prints the totals and every FAIL and WARN again. Returns the process exit code: 1 when a check failed. */
   summary(): number {
     this.line();
-    this.line("== Summary ==");
-    for (const verdict of VERDICTS) this.line(`  ${verdict.padEnd(4)} ${this.count(verdict)}`);
+    this.line("== Summary ==", "info", "bold");
+    this.emitTotals();
     for (const result of this.results) {
       if (result.verdict !== "FAIL" && result.verdict !== "WARN") continue;
-      this.line(`  [${result.verdict}] ${result.id} · ${result.title}${result.detail ? ` -- ${result.detail}` : ""}`);
+      this.emitResult(result.id, result.verdict, result.title, result.detail);
     }
     this.line();
-    this.line("Bring back this log file. The block of a FAIL or WARN check holds the script, its output and the expectation.");
-    this.line(`Log file: ${this.logPath}`);
+    if (this.count("FAIL") > 0 || this.count("WARN") > 0) {
+      this.line("Bring back this log file. The block of a FAIL or WARN check holds the script, its output and the expectation.", "info");
+    }
+    this.line(`Log file: ${this.logPath}`, "info");
     return this.count("FAIL") > 0 ? 1 : 0;
+  }
+
+  /** Writes a plain block to the log file, cut to `limit` lines. */
+  private appendBlock(label: string, lines: string[], limit: number): void {
+    const out = [`    ${label}:`];
+    for (const line of lines.slice(0, limit)) out.push(`      | ${line}`);
+    if (lines.length > limit) out.push(`      | ... ${lines.length - limit} more lines`);
+    appendFileSync(this.logPath, `${out.join("\n")}\n`);
+  }
+
+  /** Appends one verdict line plain to the log file and prints it colored to the terminal. */
+  private emitResult(id: string, verdict: Verdict, title: string, detail: string): void {
+    appendFileSync(this.logPath, `${formatResult(id, verdict, title, detail)}\n`);
+    if (!this.useColor) {
+      console.log(formatResult(id, verdict, title, detail));
+      return;
+    }
+    const level = verdictLevel(verdict);
+    if (verdict === "SKIP") {
+      console.log(this.paint("info", formatResult(id, verdict, title, detail), "dim"));
+      return;
+    }
+    const badge = this.paint(level, `[${verdict}]`, "bold");
+    const body = this.paint(level, ` ${id} · ${title}`);
+    const suffix = detail ? this.paint(level, ` -- ${detail}`, verdict === "PASS" ? "dim" : undefined) : "";
+    console.log(`  ${badge}${body}${suffix}`);
+  }
+
+  /** Appends the plain totals line to the log file and prints it color-coded per verdict. */
+  private emitTotals(): void {
+    const plain: string[] = [];
+    const colored: string[] = [];
+    for (const verdict of VERDICTS) {
+      const total = this.count(verdict);
+      const token = `${verdict} ${total}`;
+      plain.push(token);
+      const style = total === 0 || verdict === "SKIP" ? "dim" : "bold";
+      colored.push(this.paint(verdictLevel(verdict), token, style));
+    }
+    appendFileSync(this.logPath, `  ${plain.join(" · ")}\n`);
+    console.log(`  ${colored.join(this.paint("info", " · ", "dim"))}`);
+  }
+
+  /** Applies terminal color when enabled; returns plain text otherwise. */
+  private paint(level: LogLevel, text: string, style?: "bold" | "dim"): string {
+    return this.useColor ? paintText(level, text, style) : text;
   }
 
   /** Number of results with `verdict`. */
@@ -383,8 +502,8 @@ class Tools {
 
   /** Logs one command and its outcome. */
   private logRun(label: string, cwd: string | undefined, result: RunResult, ms: number): void {
-    this.report.line(`    $ ${label}${cwd ? `   (cwd ${cwd})` : ""}`);
-    this.report.line(`    exit ${result.code ?? "none"} in ${ms} ms${result.error ? ` · spawn error: ${result.error}` : ""}`);
+    this.report.debug(`    $ ${label}${cwd ? `   (cwd ${cwd})` : ""}`);
+    this.report.debug(`    exit ${result.code ?? "none"} in ${ms} ms${result.error ? ` · spawn error: ${result.error}` : ""}`);
     this.report.block("stdout", result.stdout);
     this.report.block("stderr", result.stderr);
   }
@@ -592,8 +711,8 @@ function judgeCommit(context: Context, id: string, title: string, repo: string, 
     context.report.result(id, "PASS", title, "message stored as UTF-8 without a BOM");
     return;
   }
-  context.report.block("expected message", expected);
-  context.report.block("actual message", actual);
+  context.report.block("expected message", expected, BLOCK_LINES, "error");
+  context.report.block("actual message", actual, BLOCK_LINES, "error");
   context.report.result(id, "FAIL", title, `the stored message differs; it starts with ${codePoints(actual)}`);
 }
 
@@ -668,21 +787,21 @@ function judgeTree(context: Context, id: string, title: string, sourceDir: strin
     for (const name of listFiles(targetDir)) if (!names.includes(name)) stale.push(name);
   }
   if (problems.length > 0) {
-    context.report.block("files that differ from the repository", problems.join("\n"));
+    context.report.block("files that differ from the repository", problems.join("\n"), BLOCK_LINES, "error");
     context.report.result(id, "FAIL", title, `${problems.length} of ${names.length} files missing or different in ${targetDir}`);
     return;
   }
   if (stale.length > 0) {
-    context.report.block("files only in the deployed copy", stale.join("\n"));
+    context.report.block("files only in the deployed copy", stale.join("\n"), BLOCK_LINES, "warn");
     context.report.result(id, "WARN", title, `not in the repository: ${stale.length}; left from an older version?`);
     return;
   }
   context.report.result(id, "PASS", title, `identical to the repository: ${names.length}${eolOnly > 0 ? ` (${eolOnly} differ only in line endings)` : ""}`);
 }
 
-/** Prints one `name value` line of the environment block. */
+/** Records one `name value` line of the environment block (log file, and terminal under `--debug`). */
 function fact(context: Context, name: string, value: string): void {
-  context.report.line(`    ${name.padEnd(22)} ${value}`);
+  context.report.debug(`    ${name.padEnd(22)} ${value}`);
 }
 
 /** Prints a global git setting that changes how the recipes behave. */
@@ -753,7 +872,9 @@ function checkEnvironment(context: Context): void {
     }
   }
   judgeShellUtilities(context);
-  report.result("env", "INFO", "environment recorded");
+  const shellIds: string[] = [];
+  for (const shell of tools.shells) shellIds.push(shell.id);
+  report.result("env", "INFO", "environment recorded", `${process.platform} ${process.arch} · bun ${Bun.version} · shells: ${shellIds.join(", ") || "none"}`);
 }
 
 /** True for a posix shell. */
@@ -829,7 +950,7 @@ function checkSettings(context: Context): void {
   for (const list of PERMISSION_LISTS) {
     const missing: string[] = [];
     for (const rule of wanted[list]) if (!actual[list].includes(rule)) missing.push(rule);
-    if (missing.length > 0) report.block(`rules missing from permissions.${list}`, missing.join("\n"));
+    if (missing.length > 0) report.block(`rules missing from permissions.${list}`, missing.join("\n"), BLOCK_LINES, "error");
     report.result(`settings.${list}`, missing.length > 0 ? "FAIL" : "PASS", `permissions.${list}`, `${wanted[list].length - missing.length} of ${wanted[list].length} rules present`);
   }
   const stale: string[] = [];
@@ -839,11 +960,11 @@ function checkSettings(context: Context): void {
     if (isBroadShellRule(rule)) broad.push(rule);
   }
   if (stale.length > 0) {
-    report.block("allow rules for the ledger that this repository does not have", stale.join("\n"));
+    report.block("allow rules for the ledger that this repository does not have", stale.join("\n"), BLOCK_LINES, "error");
     report.result("settings.stale", "FAIL", "older ledger allow rules are still there", "remove them: a rule that starts with `*` lets any bun or node command run without a prompt");
   }
   if (broad.length > 0) {
-    report.block("broad allow rules", broad.join("\n"));
+    report.block("broad allow rules", broad.join("\n"), BLOCK_LINES, "warn");
     report.result("settings.broad", "WARN", "an allow rule covers every bun, node or shell command", "the headless probe cannot tell whether the ledger rule itself matches");
   }
 }
@@ -964,7 +1085,7 @@ function checkLedger(context: Context): void {
   const { report } = context;
   const deployed = join(context.configDir, LEDGER_SCRIPT);
   const script = existsSync(deployed) ? deployed : join(context.repoAgents, LEDGER_SCRIPT);
-  report.line(`    script under test: ${script}${script === deployed ? "" : "  (not deployed: the repository copy)"}`);
+  report.debug(`    script under test: ${script}${script === deployed ? "" : "  (not deployed: the repository copy)"}`);
   const dir = join(context.sandbox, "ledger");
   mkdirSync(dir, { recursive: true });
   ledgerRoundTrip(context, "ledger.bun", process.execPath, script, join(dir, "bun.jsonl"));
@@ -1344,15 +1465,15 @@ function parseHeadless(stdout: string): HeadlessRun {
 /** Prints what a headless run did: session facts, every tool call, every denial, every tool error. */
 function logHeadless(context: Context, run: HeadlessRun): void {
   const { report } = context;
-  report.line(`    session: model ${String(run.init.model)} · Claude Code ${String(run.init.claude_code_version)} · permission mode ${String(run.init.permissionMode)} · cost ${run.costUsd === null ? "unknown" : `$${run.costUsd.toFixed(4)}`}`);
+  report.line(`    session: model ${String(run.init.model)} · Claude Code ${String(run.init.claude_code_version)} · permission mode ${String(run.init.permissionMode)} · cost ${run.costUsd === null ? "unknown" : `$${run.costUsd.toFixed(4)}`}`, "info");
   const calls: string[] = [];
   for (const call of run.calls) calls.push(`${call.tool}: ${call.target}`);
-  report.block(`tool calls (${calls.length})`, calls.join("\n"), 60);
+  report.block(`tool calls (${calls.length})`, calls.join("\n"), 60, "debug");
   const denials: string[] = [];
   for (const call of run.denials) denials.push(`${call.tool}: ${call.target}`);
-  report.block(`permission denials (${denials.length})`, denials.join("\n"), 60);
-  report.block("tool results flagged as errors", run.toolErrors.join("\n---\n"));
-  report.block("final answer", run.answer, 30);
+  report.block(`permission denials (${denials.length})`, denials.join("\n"), 60, "warn");
+  report.block("tool results flagged as errors", run.toolErrors.join("\n---\n"), BLOCK_LINES, "error");
+  report.block("final answer", run.answer, 30, "debug");
 }
 
 /**
@@ -1364,12 +1485,12 @@ function runHeadless(context: Context, id: string, prompt: string, cwd: string, 
   const { tools, report, options } = context;
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "default", "--no-session-persistence", "--max-budget-usd", budgetUsd];
   if (options.settings) args.push("--settings", options.settings);
-  report.block("prompt", prompt, 20);
+  report.block("prompt", prompt, 20, "debug");
   // Logged by hand below: the output is stream-json, which is read into `run` and printed as a digest.
   const result = tools.run(tools.claude ?? "claude", args, { cwd, input: prompt, timeoutMs, quiet: true });
-  report.line(`    $ claude ${args.join(" ")} < prompt   (cwd ${cwd})`);
-  report.line(`    exit ${result.code ?? "none"}${result.error ? ` · spawn error: ${result.error}` : ""}`);
-  report.block("stderr", result.stderr);
+  report.debug(`    $ claude ${args.join(" ")} < prompt   (cwd ${cwd})`);
+  report.debug(`    exit ${result.code ?? "none"}${result.error ? ` · spawn error: ${result.error}` : ""}`);
+  report.block("stderr", result.stderr, BLOCK_LINES, result.code === 0 ? "debug" : "error");
   const run = parseHeadless(result.stdout);
   logHeadless(context, run);
   if (/not logged in|\/login/i.test(run.answer)) {
@@ -1498,19 +1619,21 @@ const CHECKS: Check[] = [
 
 /** Reads the command line. Prints the usage and exits on `--help` or an unknown option. */
 function parseOptions(argv: string[]): Options {
-  const options: Options = { claude: true, reviewFull: false, settings: null, keep: false };
+  const options: Options = { claude: true, reviewFull: false, settings: null, keep: false, debug: false };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     if (argument === "--no-claude") options.claude = false;
     else if (argument === "--review-full") options.reviewFull = true;
     else if (argument === "--keep") options.keep = true;
+    else if (argument === "--debug") options.debug = true;
     else if (argument === "--settings" && argv[index + 1]) options.settings = resolve(argv[(index += 1)]);
     else {
-      console.log("Usage: bun agents/check-deployment.ts [--no-claude] [--review-full] [--settings <file>] [--keep]");
+      console.log("Usage: bun agents/check-deployment.ts [--no-claude] [--review-full] [--settings <file>] [--keep] [--debug]");
       console.log("  --no-claude      skip the headless `claude -p` probes (they use the account's quota)");
       console.log("  --review-full    also run `/review-full medium` headless (minutes, starts subagents)");
       console.log("  --settings <f>   pass a settings file to the probes, to try the rules before merging them");
       console.log("  --keep           keep the sandbox directory");
+      console.log("  --debug          print verbose environment, script and command logs to the terminal");
       process.exit(argument === "--help" ? 0 : 2);
     }
   }
@@ -1530,28 +1653,29 @@ function runCheck(context: Context, check: Check): void {
 /** Removes the sandbox, or says where it is. */
 function cleanUp(context: Context): void {
   const { report, sandbox, options } = context;
-  report.line();
   if (options.keep) {
-    report.line(`Sandbox kept: ${sandbox}`);
+    report.line();
+    report.line(`Sandbox kept: ${sandbox}`, "info");
     return;
   }
   try {
     rmSync(sandbox, { recursive: true, force: true });
-    report.line(`Sandbox removed: ${sandbox}`);
+    report.debug(`Sandbox removed: ${sandbox}`);
   } catch (error) {
-    report.line(`Sandbox not removed (${describe(error)}): ${sandbox}`);
+    report.line();
+    report.line(`Sandbox not removed (${describe(error)}): ${sandbox}`, "warn");
   }
 }
 
 /** Runs every check group and sets the exit code: 1 when a check failed. */
 function main(): void {
   if (typeof Bun === "undefined") {
-    console.error("Run this script with bun: bun agents/check-deployment.ts");
+    console.error(styleText("red", "Run this script with bun: bun agents/check-deployment.ts"));
     process.exit(2);
   }
   const options = parseOptions(process.argv.slice(2));
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const report = new Report(join(tmpdir(), `agents-check-${stamp}.log`));
+  const report = new Report(join(tmpdir(), `agents-check-${stamp}.log`), options.debug);
   const sandbox = realpathSync.native(mkdtempSync(join(tmpdir(), "agents-check-")));
   const context: Context = {
     options,
@@ -1561,7 +1685,7 @@ function main(): void {
     repoAgents: dirname(fileURLToPath(import.meta.url)),
     configDir: join(homedir(), ".claude"),
   };
-  report.line(`agents deployment check · ${new Date().toISOString()} · options ${JSON.stringify(options)}`);
+  report.line(`agents deployment check · ${new Date().toISOString()} · options ${JSON.stringify(options)}`, "info");
   for (const check of CHECKS) runCheck(context, check);
   cleanUp(context);
   process.exitCode = report.summary();
