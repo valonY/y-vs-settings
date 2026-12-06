@@ -15,7 +15,7 @@
 | `/review-full` | 工作区的净改动，加未跟踪文件 |
 | `/review-full high --from main` | `main` 与 `HEAD` 的合并基到 `HEAD`，不含未提交改动 |
 | `/review-full --commit abc1234` | 单个提交（对根提交和合并提交也安全） |
-| `/review-full medium 123` | PR/MR `123`（也接受 `#123`、`!123`、链接；需要 `gh` 或 `glab`，没有时走回退；PR 的头提交本地没有时请你先 fetch，不退到可能过期的分支） |
+| `/review-full medium 123` | PR/MR `123`（也接受 `#123`、`!123`、链接；需要 `gh` 或 `glab`，没有时走回退；PR 的基准或头提交本地没有时请你先 fetch，不退到可能过期的分支） |
 | `/review-full src/auth` | 只看该路径；该路径下没有改动也没有未跟踪文件时，改为整文件审查 |
 
 不写级别时跟随会话的 effort（`max` 按 `xhigh` 处理）；宿主不提供 effort 时为 `medium`。
