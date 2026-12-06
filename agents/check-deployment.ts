@@ -937,7 +937,12 @@ function isBroadShellRule(rule: string): boolean {
 function checkSettings(context: Context): void {
   const { report } = context;
   const path = join(context.configDir, "settings.json");
-  const wanted = readPermissions(join(context.repoAgents, "settings.permissions.json"));
+  const wantedPath = join(context.repoAgents, "settings.permissions.json");
+  if (!existsSync(wantedPath)) {
+    report.result("settings", "FAIL", "settings.permissions.json", `${wantedPath} is missing; run check-deployment.ts from the repository's agents/ directory`);
+    return;
+  }
+  const wanted = readPermissions(wantedPath);
   if (!existsSync(path)) {
     report.result("settings", "FAIL", "settings.json", `${path} is missing; merge agents/settings.permissions.json into it`);
     return;
@@ -1384,11 +1389,22 @@ function scanScript(shell: Shell, dir: string): string {
   ].join("\n");
 }
 
+/** Language mode of Windows PowerShell 5.1 (`ps5`), or null when absent. */
+function ps5LanguageMode(tools: Tools): string | null {
+  for (const shell of tools.shells) if (shell.id === "ps5") return shell.languageMode;
+  return null;
+}
+
 /** Recipe: the pre-scan passes a plain tree and stops at a directory junction, as a pnpm `node_modules` has. */
 function scanWorktree(context: Context, shell: Shell, id: string): void {
   const title = "worktree teardown pre-scan (worktree-runbook.md Section 2)";
   if (shell.family === "powershell" && shell.languageMode !== "FullLanguage") {
     context.report.result(id, "WARN", title, `language mode is ${shell.languageMode}: the scan cannot run, so swarm hands the worktree to you for removal`);
+    return;
+  }
+  const ps5Mode = shell.family === "posix" ? ps5LanguageMode(context.tools) : null;
+  if (ps5Mode !== null && ps5Mode !== "FullLanguage") {
+    context.report.result(id, "WARN", title, `powershell.exe language mode is ${ps5Mode}: the scan cannot run from Git Bash either, so swarm hands the worktree to you for removal`);
     return;
   }
   const root = makeTmpbase(context, `scan-${shell.id}`);
