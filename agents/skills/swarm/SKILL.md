@@ -66,7 +66,7 @@ Read capabilities from the tool schema in front of you, not from a version numbe
 ## 3. Workspace mode, testing regime and ownership
 
 - **One owner per file (case-insensitive on Windows NTFS and default macOS APFS):** `Foo.ts` and `foo.ts` collide. Ownership covers test files, index/barrel exports, configs and lockfiles; merge or serialize overlaps.
-- **Fix shared interfaces first:** put the agreed contract inline in every brief, whatever its length.
+- **Fix shared interfaces first:** put the agreed contract inline in every brief, whatever its length. When pieces build or test against a shared type or interface file, write that file yourself before the first wave (`share` only: a `branch` worktree does not hold uncommitted files). Keep the files that every piece would touch only to register itself (barrel exports, route tables) for yourself, and wire them after landing (Section 7). When a contract changes mid-run, give the change to every piece that uses it: through `SendMessage` while the piece runs, otherwise in a follow-up brief (Section 2 continuation).
 
 Run this read-only **Pre-flight** (raw `git` invariant):
 1. `git rev-parse --is-inside-work-tree`, `git rev-parse --show-toplevel` (`repo_root`), `git rev-parse --verify HEAD` (`base_sha`). Unborn `HEAD` or no git repo: use `share` only, and every git check of owned files in later steps becomes a direct read of those files.
@@ -107,7 +107,7 @@ Goal: <observable deliverable for this piece>
 Scope: <owned repo-relative paths (case-insensitive unique), or "<wt>/<rel>" on worktree takeover; what NOT to touch>
 Decisions: <agreed interfaces/contracts, inline>
 Constraints: <user corrections; testing regime + closed test list slice (if any); tailored Worker Rules>
-State: <mode (branch/share/inherit), base_sha, pre-existing dirty list (for share verifiers), what is done/next>
+State: <mode (branch/share/inherit), base_sha, pre-existing dirty list and the other pieces' owned scopes (for share verifiers), what is done/next>
 Done-when: <one checkable line per owned R-item or part: "R2: <input or action> -> <expected result>">
 Report: <exact Section 6 format>
 ```
@@ -130,7 +130,7 @@ Write every brief self-contained: the worker has not seen this conversation or t
    - In `branch` mode, run expanded `git [-C '<wt>'] rev-parse HEAD` **before editing** (`-C '<wt>'` on worktree takeover) and return `[blocked]` on `base_sha` mismatch.
    - Preserve file line endings; before reporting in a git repo with `HEAD`, self-check with expanded `git [-C '<wt>'] status --short -uall` and `git [-C '<wt>'] diff HEAD --stat`.
 4. **Test-first authors only (inject only when per-piece red-green is active):**
-   - Follow `/code-change` one item at a time (red for missing behaviour, minimal green; mark guards; never weaken/delete tests; surgical edits). In `Verified:`, give for each R-item the failing line seen at red and the command that passed at green.
+   - Follow `/code-change` one item at a time (red for missing behaviour, minimal green; mark guards; never weaken/delete tests; surgical edits). In `Verified:`, give for each R-item the failing line seen at red (for a guard, the word `guard`) and the command that passed at green.
    - Once green, run owned/adjacent existing tests once (leave cross-piece caller tests to coordinator integration); fix breaks you caused, report pre-existing/unrelated failures without repairing them.
    - After 2 env-stall attempts, stop test work, deliver with one direct check and report the failing command and output as the reason.
 
@@ -140,13 +140,13 @@ Write every brief self-contained: the worker has not seen this conversation or t
 - **Secret, clutter & link guard (both modes, `AGENTS.md` Safety — run BEFORE any `diff` or `Read`):**
   - *Secrets (never open or diff): a path that matches one of these patterns, case-insensitive. The one exception is a file that the user's request names and the brief's `Scope` lists by itself; a directory in `Scope` never covers it. Such a file is an ordinary owned file (diff it, and show any credential-like value as `<REDACTED>`):* `.env`, `.env.*` (except `.env.example`/`.sample`/`.template`), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `id_rsa*`, `id_ed25519*`, `.aws/credentials`, `.npmrc`, `.netrc`, `.pypirc`, `*credentials*` / `*secret*` (`.json`/`.yml`/`.yaml`/`.xml`/`.ini`/`.conf`/`.txt`/`.properties`).
     - If `status` shows a secret path touched or untracked, flag it at once as `[done] FINDINGS` without opening it.
-    - Exclude it from `diff` with `':(exclude,literal)<secret-path>'` (without `--literal-pathspecs`).
+    - Exclude it from `diff` with `':(exclude,literal)<secret-path>'`.
   - *Skip clutter/binaries:* skip OS clutter (`.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`) and binaries; flag out-of-scope `??` paths as `[done] FINDINGS` without reading.
   - *Link/reparse check on every `??` leaf and all parent dirs under `<repo_root>`/`<wt>`* (unquote a double-quoted `status` path and strip a trailing `/` or `\` first; fail closed on any error): on macOS require `[ -e '<p>' ] && [ ! -L '<p>' ]`; on Windows use the active shell's link check in `windows-shells.md §3`.
 - Point verifiers at concrete artifacts, never your summary (expand raw `git` verbatim in verifier brief):
   - **`share` verifier:**
-    - Put Pre-flight's pre-existing dirty/untracked file list in `State` so they are excluded.
-    - Inspect `git -C '<repo_root>' status --porcelain=v1 -uall` first (apply secret guard above), then `git --literal-pathspecs -C '<repo_root>' diff --no-ext-diff --no-textconv HEAD '--' <owned-paths>`, and `Read` each guarded in-scope new text file.
+    - Put Pre-flight's pre-existing dirty/untracked file list and the owned scopes of the other Roster pieces in `State`, so that both are excluded.
+    - Inspect `git -C '<repo_root>' status --porcelain=v1 -uall` first (apply secret guard above), then `git -C '<repo_root>' diff --no-ext-diff --no-textconv HEAD '--' ':(literal)<owned-path>' ...`, and `Read` each guarded in-scope new text file.
     - Run non-emitting checks only when no author is building (emitting floors run in coordinator after authors finish).
   - **`branch` verifier:**
     - Inspect `git -C '<wt>' rev-parse HEAD` (verify equals `<base_sha>`; else require `merge-base --is-ancestor '<base_sha>' HEAD` and audit `log --oneline '<base_sha>..HEAD'`) and `git -C '<wt>' status --porcelain=v1 -uall` **first** (apply secret guard above).
@@ -159,10 +159,10 @@ Write every brief self-contained: the worker has not seen this conversation or t
 
   They edit nothing, write no tests, add no scope and obey any test prohibition.
 - **Acceptance (coordinator, before `accepted`):**
-  1. Compare the report's `Changed:` with the real `status`/`diff` inside the piece's owned scope (the pre-existing dirty list excluded). An owned file missing from either side goes back to the author; an edit outside the owned scope goes back as a scope breach.
+  1. Compare the report's `Changed:` with the real `status`/`diff` inside the piece's owned scope (the pre-existing dirty list excluded). An owned file missing from either side goes back to the author. An edit outside the owned scope, the other pieces' scopes and the pre-existing list is a scope breach: it goes back to the author, who undoes it with its edit tools (its own edit, so no git command is needed).
   2. A `[done]` whose `Left:` names an in-scope item is not done: send it back. Mark the R-item not delivered only when the piece's Rounds are spent.
   3. Each owned R-item needs the verifier's evidence line, and you check each line yourself: read the cited `file:line`, or re-run the cited command when it is read-only. A line that does not hold goes back. A substitute hit that replaces requested behaviour goes back; a legitimate use (a test double, an existing pattern) is noted, not sent back.
-  4. A `[blocked]`, an env-stall or a `not verified` reason without evidence, or a test-first `Verified:` without its red line, goes back as rework (it counts toward Rounds). With evidence, check it yourself before you accept it or take it to the user: read the rule, or re-run the command once the wave's authors have stopped, when it is read-only or the project's own build, test or lint (two-way per `AGENTS.md`; tests only when not prohibited). For any other command, inspect its output and the current state.
+  4. A `[blocked]`, an env-stall or a `not verified` reason without evidence, or a test-first `Verified:` that lacks an item's red line (a guard and an evidenced env-stall aside), goes back as rework (it counts toward Rounds). With evidence, check it yourself before you accept it or take it to the user: read the rule, or re-run the command once the wave's authors have stopped, when it is read-only or the project's own build, test or lint (two-way per `AGENTS.md`; tests only when not prohibited). For any other command, inspect its output and the current state.
   5. Triage findings: a real defect inside the brief goes back to the author with the finding quoted verbatim (Section 2 continuation), then to verification again; a style preference or an idea outside the request is noted for the final reply, not sent back (`AGENTS.md`: a finding is not a requirement).
 - **Stalls & ambiguous timeouts:**
   - Partial exit / hit turn cap without Section 6 footer: inspect files/diff first, then continue.
@@ -202,7 +202,7 @@ Keep turns short; use the raw `git` invariant throughout. Execute in order:
    - Check each coordinator-owned (cross-piece) R-item directly.
    - Always run the static `AGENTS.md` verification floor. **Only when tests are not prohibited**, also run the narrowest runtime seam check and adjacent + direct-caller existing tests (when exported signatures changed).
 3. **Teardown (`branch` only — eligible `landed` or user-rejected rows only; never delete as a pause):**
-   - Run **Sections 2–3** of `${CLAUDE_SKILL_DIR}/references/worktree-runbook.md` (fail-closed link/reparse scan -> single batched Safety confirmation with exact commands & blast radius -> `unlock`/`remove --force`/optional `prune`/swarm-only `branch -D`). Never `rm -rf`/`Remove-Item -Recurse`/`rd /s` on a surviving locked worktree directory.
+   - Run **Sections 2–3** of `${CLAUDE_SKILL_DIR}/references/worktree-runbook.md` (fail-closed link/reparse scan -> single batched Safety confirmation with exact commands & blast radius -> `unlock`/`remove --force`/swarm-only `branch -D`). Never `rm -rf`/`Remove-Item -Recurse`/`rd /s` on a surviving locked worktree directory.
 4. **Commits & pushes:** only when the user asks. Commit through `/conventional-commits`; a push goes through the `AGENTS.md` reversibility gate. Never skip git hooks.
 5. **User interruption/cancellation (`AGENTS.md`):** stop spawning immediately, stop any still-running background workers via `TaskStop` (exposed or loadable through tool search; then inspect for ambiguous partial writes), delete any leftover temp `.patch` files, report Roster state (landed, in-flight, stopped, active worktree paths, any temp file that could not be deleted), leave all repo edits/worktrees untouched, and follow the new instruction.
 6. **Final reply & stop:** report every R-item from the ledger as delivered (with the evidence you checked at acceptance or at step 2) or not delivered (with the reason and the stopped/blocked piece's preserved path). Never fold an undelivered item into "mostly done". Then list what was not verified and why, and remaining risks. Stop once delivered.

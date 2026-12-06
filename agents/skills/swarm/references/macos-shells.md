@@ -32,7 +32,7 @@ Prefer built-in `Read`, `Edit`, `Write`, `Glob` and `Grep`. Never install packag
 ## 3. Injectable macOS Hygiene Block
 
 - Always use §1's expanded raw `git` wrapper (`GIT_ASKPASS= GIT_TERMINAL_PROMPT=0 [rtk proxy] git ...`).
-- Single-quote (`'...'`, escaping `'` as `'\''`) every literal path, ref, branch, `'--'`, and range (`'<base>..HEAD'`) so `$`/backticks (e.g. `users.$id.tsx`) never expand; use `"$var"` only for variable expansion; pass `--literal-pathspecs` on `git` when pathspecs contain `[id]`/globs (omit when using `:(exclude,literal)`).
+- Single-quote (`'...'`, escaping `'` as `'\''`) every literal path, ref, branch, `'--'`, and range (`'<base>..HEAD'`) so `$`/backticks (e.g. `users.$id.tsx`) never expand; use `"$var"` only for variable expansion; write each `git` pathspec as `':(literal)<path>'` so `[id]`/glob characters stay literal.
 - macOS ships **BSD userland** (`cp`, `sed`, `find`, `stat`): avoid GNU-only flags (`cp --parents`, GNU `sed -i` without `''`, GNU `find -printf`); prefer built-in `Edit`/`Write` over `sed -i`.
 - Run commands inside a worktree without moving `cwd`: `(cd '<wt>' && <cmd>)`.
 - Ignore and never copy Finder `.DS_Store` / `._*` files into owned scope or landing.
