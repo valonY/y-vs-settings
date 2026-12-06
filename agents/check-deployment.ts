@@ -82,8 +82,14 @@ const SKILLS = ["code-change", "handoff", "conventional-commits", "review-full",
 /** Deployed path of the usage-ledger script, relative to the config directory. */
 const LEDGER_SCRIPT = "skills/review-full/scripts/usage-ledger.ts";
 
-/** Ledger script path as the skills and allow rules write it: `$HOME` stays literal and the shell expands it. */
-const LEDGER_TARGET = '"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"';
+/**
+ * Ledger script path as the skills and allow rules write it for the Bash tool: `~` and no `$`, since
+ * Claude Code replaces `$HOME` with the home path before it matches an allow rule.
+ */
+const LEDGER_TARGET = "~/.claude/skills/review-full/scripts/usage-ledger.ts";
+
+/** The same path for PowerShell, which passes `~` to a program unexpanded: `$HOME` stays literal and PowerShell expands it. */
+const LEDGER_TARGET_PS = '"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"';
 
 /** Commit message with non-ASCII text: an encoding fault in a recipe (BOM, code page) changes it. */
 const UTF8_MESSAGE = "fix(parser): 修复未闭合字符串导致的死循环\n\n- 词法分析器在文件末尾遇到未闭合的引号时不会停止\n- naïve café";
@@ -963,12 +969,12 @@ function checkSettings(context: Context): void {
   const stale: string[] = [];
   const broad: string[] = [];
   for (const rule of actual.allow) {
-    if (rule.includes("usage-ledger") && !wanted.allow.includes(rule)) stale.push(rule);
+    if ((rule.includes("usage-ledger") || rule.includes("kpi-digest")) && !wanted.allow.includes(rule)) stale.push(rule);
     if (isBroadShellRule(rule)) broad.push(rule);
   }
   if (stale.length > 0) {
-    report.block("allow rules for the ledger that this repository does not have", stale.join("\n"), BLOCK_LINES, "error");
-    report.result("settings.stale", "FAIL", "older ledger allow rules are still there", "remove them: a rule that starts with `*` lets any bun or node command run without a prompt");
+    report.block("allow rules for the ledger or kpi scripts that this repository does not have", stale.join("\n"), BLOCK_LINES, "error");
+    report.result("settings.stale", "FAIL", "older ledger or kpi allow rules are still there", "remove them: the current rules replace them, and one that starts with `*` lets any bun or node command run without a prompt");
   }
   if (broad.length > 0) {
     report.block("broad allow rules", broad.join("\n"), BLOCK_LINES, "warn");
@@ -1036,10 +1042,10 @@ function ledgerUnderNode(context: Context, script: string, dir: string): void {
 function ledgerCommand(powershell: boolean, bunPath: string | null): string {
   const npmShim = bunPath !== null && (/\.(cmd|bat)$/i.test(bunPath) || existsSync(join(dirname(bunPath), "bun.cmd")));
   const runtime = powershell && npmShim ? "bun.cmd" : "bun";
-  return `${runtime} ${LEDGER_TARGET}`;
+  return `${runtime} ${powershell ? LEDGER_TARGET_PS : LEDGER_TARGET}`;
 }
 
-/** The ledger command, written as the skills write it, run in one shell: `$HOME` must reach the deployed script. */
+/** The ledger command, written as the skills write it, run in one shell: `~` or `$HOME` must reach the deployed script. */
 function ledgerInShell(context: Context, shell: Shell, id: string): void {
   const ledger = join(context.sandbox, "ledger", `shell-${shell.id}.jsonl`);
   const session = `shell-${shell.id}`;
@@ -1051,7 +1057,7 @@ function ledgerInShell(context: Context, shell: Shell, id: string): void {
   const run = context.tools.shell(shell, script);
   const written = existsSync(ledger) && readFileSync(ledger, "utf8").includes(`"session":"${session}"`);
   const ok = run.code === 0 && written;
-  context.report.result(id, ok ? "PASS" : "FAIL", "the ledger command as the skills write it", ok ? "$HOME resolves to the deployed script and the line is written" : `exit ${run.code}; ledger line ${written ? "written" : "not written"}`);
+  context.report.result(id, ok ? "PASS" : "FAIL", "the ledger command as the skills write it", ok ? "the path resolves to the deployed script and the line is written" : `exit ${run.code}; ledger line ${written ? "written" : "not written"}`);
 }
 
 /** The most recently written session transcript under `<config>/projects`, or null. */
@@ -1539,7 +1545,7 @@ function judgeAllowed(context: Context, id: string, run: HeadlessRun, command: s
   for (const call of run.denials) if (call.target.includes(marker)) denied = true;
   const written = existsSync(ledger) && readFileSync(ledger, "utf8").trim() !== "";
   if (!attempted) context.report.result(id, "WARN", title, "the model did not run the command, so nothing was learned; run the script again");
-  else if (denied && exact) context.report.result(id, "FAIL", title, "the exact command text was denied: the allow rule with the literal $HOME does not match here");
+  else if (denied && exact) context.report.result(id, "FAIL", title, "the exact command text was denied: the allow rule does not match it in this Claude Code version");
   else if (denied) context.report.result(id, "WARN", title, "denied, but the model changed the command text (see the tool calls); run the script again");
   else if (written) context.report.result(id, "PASS", title, "not denied, and the ledger line was written");
   else context.report.result(id, "WARN", title, "not denied, but no ledger line was written: see the tool results");

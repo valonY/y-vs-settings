@@ -52,9 +52,13 @@ directory; on Windows `~/.claude` is `%USERPROFILE%\.claude`.
   run without a prompt: the usage-ledger script's `record` command, and the
   `kpi` digest script, which only reads. They match only a `bun`, `bun.cmd`
   (Windows PowerShell when Bun is installed via npm) or `node` command on the
-  deployed path, written as
-  `"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"` or
-  `"$HOME/.claude/skills/kpi/scripts/kpi-digest.ts"`.
+  deployed path. The `Bash(...)` rules write the path as
+  `~/.claude/skills/review-full/scripts/usage-ledger.ts` or
+  `~/.claude/skills/kpi/scripts/kpi-digest.ts`: Claude Code replaces `$HOME`
+  in a command with the home path before it matches a rule, so a rule that
+  spells `$HOME` never matches. The `PowerShell(...)` rules write
+  `"$HOME/.claude/..."`, because Windows PowerShell passes `~` to a program
+  unexpanded.
 - **Deployment check.** After deploying, run `bun agents/check-deployment.ts`
   from this repository on the target machine. It compares the deployed files
   and the permission rules with the repository, runs the usage-ledger script,

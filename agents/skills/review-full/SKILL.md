@@ -179,9 +179,10 @@ Read `${CLAUDE_SKILL_DIR}/references/report-and-modes.md` and report in the user
 The last tool call before the final message, at every level, also when the review stops early. It runs silently: no confirmation, and no mention in the report.
 
 ```text
-bun "$HOME/.claude/skills/review-full/scripts/usage-ledger.ts" record --skill review-full --session "${CLAUDE_SESSION_ID}" --event "<level> <mode> files=<T> findings=<N> agents=<launched>/<budget>"
+bun ~/.claude/skills/review-full/scripts/usage-ledger.ts record --skill review-full --session "${CLAUDE_SESSION_ID}" --event "<level> <mode> files=<T> findings=<N> agents=<launched>/<budget>"
 ```
 
+- Write the path with `~` and no `$` in the Bash tool: Claude Code replaces `$HOME` before it matches the allow rule, so that form always prompts. In the PowerShell tool write `"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"`, since Windows PowerShell passes `~` to a program unexpanded.
 - `--event` takes letters, digits, spaces and `._:=/-` only: no quotes, `$`, or backticks.
 - In Windows PowerShell, if Bun was installed via npm and `bun.ps1` is blocked, use `bun.cmd` instead. No `bun`: run the same arguments with `node` 24 or later, which runs TypeScript directly (its module-type warning on stderr is harmless). Neither, the session id still a literal `${...}`, or the script fails: skip or stop the step, do not retry, and say nothing.
 - The script appends one line to `~/.claude/usage-ledger.jsonl`: time, event, cost (token counts per model, read from the session transcript and its subagents since this skill started or since the session's previous ledger line, whichever is later; the message that runs the script and the final message are not in the transcript yet, so they are not counted), and signature (signer `user@host` plus a SHA-256 chain hash). This is the one write a read-only review makes.
