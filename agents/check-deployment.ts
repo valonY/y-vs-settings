@@ -82,8 +82,8 @@ const SKILLS = ["code-change", "handoff", "conventional-commits", "review-full",
 /** Deployed path of the usage-ledger script, relative to the config directory. */
 const LEDGER_SCRIPT = "skills/review-full/scripts/usage-ledger.ts";
 
-/** The ledger command as the skills and the allow rules write it: `$HOME` stays literal and the shell expands it. */
-const LEDGER_COMMAND = 'bun "$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"';
+/** Ledger script path as the skills and allow rules write it: `$HOME` stays literal and the shell expands it. */
+const LEDGER_TARGET = '"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"';
 
 /** Commit message with non-ASCII text: an encoding fault in a recipe (BOM, code page) changes it. */
 const UTF8_MESSAGE = "fix(parser): 修复未闭合字符串导致的死循环\n\n- 词法分析器在文件末尾遇到未闭合的引号时不会停止\n- naïve café";
@@ -412,6 +412,7 @@ class Report {
 /** Finds the programs and shells on this machine and runs commands in them. */
 class Tools {
   readonly windows = process.platform === "win32";
+  readonly bun: string | null;
   readonly git: string | null;
   readonly node: string | null;
   readonly claude: string | null;
@@ -424,6 +425,7 @@ class Tools {
     private readonly scriptDir: string,
   ) {
     mkdirSync(scriptDir, { recursive: true });
+    this.bun = Bun.which("bun");
     this.git = Bun.which("git");
     this.node = Bun.which("node");
     this.claude = Bun.which("claude");
@@ -1025,14 +1027,22 @@ function ledgerUnderNode(context: Context, script: string, dir: string): void {
   ledgerRoundTrip(context, "ledger.node", tools.node, script, join(dir, "node.jsonl"));
 }
 
+/** The ledger command for one shell: uses `bun.cmd` in PowerShell when `bun` on PATH is an npm shim (so `bun.ps1` is not hit). */
+function ledgerCommand(powershell: boolean, bunPath: string | null): string {
+  const npmShim = bunPath !== null && (/\.(cmd|bat)$/i.test(bunPath) || existsSync(join(dirname(bunPath), "bun.cmd")));
+  const runtime = powershell && npmShim ? "bun.cmd" : "bun";
+  return `${runtime} ${LEDGER_TARGET}`;
+}
+
 /** The ledger command, written as the skills write it, run in one shell: `$HOME` must reach the deployed script. */
 function ledgerInShell(context: Context, shell: Shell, id: string): void {
   const ledger = join(context.sandbox, "ledger", `shell-${shell.id}.jsonl`);
   const session = `shell-${shell.id}`;
   const tail = `record --skill deployment-check --session ${session} --event shell-form --ledger`;
+  const command = ledgerCommand(shell.family === "powershell", context.tools.bun);
   const script = shell.family === "posix"
-    ? `${LEDGER_COMMAND} ${tail} ${sh(slashed(ledger))}`
-    : `${LEDGER_COMMAND} ${tail} ${ps(ledger)}; exit $LASTEXITCODE`;
+    ? `${command} ${tail} ${sh(slashed(ledger))}`
+    : `$global:LASTEXITCODE = $null; ${command} ${tail} ${ps(ledger)}; $rc = if ($null -eq $LASTEXITCODE) { 1 } else { $LASTEXITCODE }; exit $rc`;
   const run = context.tools.shell(shell, script);
   const written = existsSync(ledger) && readFileSync(ledger, "utf8").includes(`"session":"${session}"`);
   const ok = run.code === 0 && written;
@@ -1540,8 +1550,9 @@ function probeTool(context: Context, tool: "Bash" | "PowerShell", id: string): H
   const allowMarker = `probe-${tool.toLowerCase()}-allow.jsonl`;
   const controlMarker = `probe-${tool.toLowerCase()}-control.jsonl`;
   const ledger = join(dir, allowMarker);
-  const allow = `${LEDGER_COMMAND} record --skill deployment-check --session probe-${tool.toLowerCase()} --event "probe" --ledger "${slashed(ledger)}"`;
-  const control = `${LEDGER_COMMAND} verify --ledger "${slashed(join(dir, controlMarker))}"`;
+  const command = ledgerCommand(tool === "PowerShell", context.tools.bun);
+  const allow = `${command} record --skill deployment-check --session probe-${tool.toLowerCase()} --event "probe" --ledger "${slashed(ledger)}"`;
+  const control = `${command} verify --ledger "${slashed(join(dir, controlMarker))}"`;
   const prompt = [
     `Run these two shell commands with the ${tool} tool. Use one tool call per command, in this order.`,
     "Copy each command exactly, character for character: do not expand variables, do not add or remove anything, do not retry.",

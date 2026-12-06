@@ -50,8 +50,9 @@ directory; on Windows `~/.claude` is `%USERPROFILE%\.claude`.
   blocks a commit whose inline message text contains `--no-verify`; pass such
   a message with `git commit -F <file>`. The `allow` rules let two scripts
   run without a prompt: the usage-ledger script's `record` command, and the
-  `kpi` digest script, which only reads. They match only a `bun` or `node`
-  command on the deployed path, written as
+  `kpi` digest script, which only reads. They match only a `bun`, `bun.cmd`
+  (Windows PowerShell when Bun is installed via npm) or `node` command on the
+  deployed path, written as
   `"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"` or
   `"$HOME/.claude/skills/kpi/scripts/kpi-digest.ts"`.
 - **Deployment check.** After deploying, run `bun agents/check-deployment.ts`

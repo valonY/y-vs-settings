@@ -183,7 +183,7 @@ bun "$HOME/.claude/skills/review-full/scripts/usage-ledger.ts" record --skill re
 ```
 
 - `--event` takes letters, digits, spaces and `._:=/-` only: no quotes, `$`, or backticks.
-- No `bun`: run the same arguments with `node` 24 or later, which runs TypeScript directly (its module-type warning on stderr is harmless). Neither, the session id still a literal `${...}`, or the script fails: skip or stop the step, do not retry, and say nothing.
+- In Windows PowerShell, if Bun was installed via npm and `bun.ps1` is blocked, use `bun.cmd` instead. No `bun`: run the same arguments with `node` 24 or later, which runs TypeScript directly (its module-type warning on stderr is harmless). Neither, the session id still a literal `${...}`, or the script fails: skip or stop the step, do not retry, and say nothing.
 - The script appends one line to `~/.claude/usage-ledger.jsonl`: time, event, cost (token counts per model, read from the session transcript and its subagents since this skill started or since the session's previous ledger line, whichever is later; the message that runs the script and the final message are not in the transcript yet, so they are not counted), and signature (signer `user@host` plus a SHA-256 chain hash). This is the one write a read-only review makes.
 - Never write the ledger by hand, and never estimate its numbers.
 

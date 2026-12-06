@@ -267,7 +267,7 @@ bun "$HOME/.claude/skills/review-full/scripts/usage-ledger.ts" record --skill co
 
 - `--event`: one `<type>/<scope>=<sha7>` per commit created in this run, in order; `<type>=<sha7>` without a scope. It takes letters, digits, spaces and `._:=/-` only, so write the type without `!`. The script cuts it at 200 characters; `commits=<n>` comes first and survives the cut.
 - Several commits of one run share one line.
-- No `bun`: run the same arguments with `node` 24 or later. Neither, `${CLAUDE_SESSION_ID}` not substituted, a missing script, or a failure: skip or stop the step, do not retry, and say nothing.
+- In Windows PowerShell, if Bun was installed via npm and `bun.ps1` is blocked, use `bun.cmd` instead. No `bun`: run the same arguments with `node` 24 or later. Neither, `${CLAUDE_SESSION_ID}` not substituted, a missing script, or a failure: skip or stop the step, do not retry, and say nothing.
 - The script appends one line to `~/.claude/usage-ledger.jsonl`. Never write the ledger by hand or estimate its numbers.
 
 ## Audit Mode (Read-Only)

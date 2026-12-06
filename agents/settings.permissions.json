@@ -4,10 +4,12 @@
       "Bash(bun \"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts\" record *)",
       "Bash(node \"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts\" record *)",
       "PowerShell(bun \"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts\" record *)",
+      "PowerShell(bun.cmd \"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts\" record *)",
       "PowerShell(node \"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts\" record *)",
       "Bash(bun \"$HOME/.claude/skills/kpi/scripts/kpi-digest.ts\" *)",
       "Bash(node \"$HOME/.claude/skills/kpi/scripts/kpi-digest.ts\" *)",
       "PowerShell(bun \"$HOME/.claude/skills/kpi/scripts/kpi-digest.ts\" *)",
+      "PowerShell(bun.cmd \"$HOME/.claude/skills/kpi/scripts/kpi-digest.ts\" *)",
       "PowerShell(node \"$HOME/.claude/skills/kpi/scripts/kpi-digest.ts\" *)"
     ],
     "deny": [

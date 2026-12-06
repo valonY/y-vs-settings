@@ -47,7 +47,7 @@ Prefer built-in `Read`, `Edit`, `Write`, `Glob` and `Grep`. Never install packag
 | Ecosystem | PowerShell (PS 5.1 / 7) | Git Bash |
 |---|---|---|
 | Node / npm | `npm.cmd run <script>`, `.\node_modules\.bin\<tool>.cmd`, `npx.cmd --no '--' <cmd>` | `npm run <script>`, `./node_modules/.bin/<tool>`, `npx --no -- <cmd>` |
-| pnpm / Bun | `pnpm.cmd exec <cmd>`, `bun.exe --no-install run <script>` (never bare `bunx`) | `pnpm exec <cmd>`, `bun --no-install run <script>` (never bare `bunx`) |
+| pnpm / Bun | `pnpm.cmd exec <cmd>`, `bun.exe --no-install run <script>` (or `bun.cmd` when installed via npm; never bare `bunx`) | `pnpm exec <cmd>`, `bun --no-install run <script>` (never bare `bunx`) |
 | Python | `.\.venv\Scripts\<tool>`, `uv run --offline --no-sync ...` | `./.venv/Scripts/<tool>`, `uv run --offline --no-sync ...` |
 | Rust | `cargo --offline ...` | `cargo --offline ...` |
 | Java | `.\mvnw.cmd -o` / `.\gradlew.bat --offline --no-daemon` (if cached; else `mvn.cmd -o` / `gradle.bat --offline --no-daemon`) | `./mvnw -o` / `./gradlew --offline --no-daemon` (or `.cmd`/`.bat` on CRLF; else `mvn -o` / `gradle --offline --no-daemon`) |

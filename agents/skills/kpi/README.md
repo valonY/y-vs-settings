@@ -109,4 +109,4 @@ kpi/
     └── kpi-digest.ts      提取脚本，用 bun 运行（没有 bun 时用 node 24 及以上）
 ```
 
-安装：把目录放到 `~/.claude/skills/kpi`，并把 `settings.permissions.json` 里的规则合并进 `~/.claude/settings.json`，其中 4 条 `allow` 规则让提取脚本免确认运行。
+安装：把目录放到 `~/.claude/skills/kpi`，并把 `settings.permissions.json` 里的规则合并进 `~/.claude/settings.json`，其中 5 条 `allow` 规则让提取脚本免确认运行。
