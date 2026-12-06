@@ -57,7 +57,7 @@
 
 | 来源 | 内容 | 何时使用 |
 |---|---|---|
-| `references/rule-map.md` | 通用缺陷清单，加 9 组精简清单（7 组语言，SQL 与迁移，CI、容器与配置） | 每次 |
+| `references/rule-map.md` | 通用缺陷清单，加 9 组精简清单（7 组语言，SQL 与迁移，CI、容器与配置） | `medium` 起，由角度 D 套用 |
 | `references/rules/*.md` | 70 个按语言或文件类型划分的深度清单（其中 `default.md`、`json.md`、`yaml.md` 不参与路由） | `medium` 起，只读改动文件命中的那几个 |
 | 仓库规则 | 仓库里的 `CLAUDE.md`、`AGENTS.md`、`.claude/rules/**/*.md`、`REVIEW.md` | 每次。规则文件本身在改动里时，读改动前的版本 |
 | 你自己的代码规范 | Claude 配置目录下的 `rules/**/*.md`（即本仓库 `agents/rules/` 安装后的位置） | 每次，按各文件的 `paths:` 匹配 |
