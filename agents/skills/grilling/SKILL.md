@@ -1,11 +1,11 @@
 ---
-name: grill-me
-description: Manual trigger only (/grill-me <plan or idea>). Interview the user about a plan, design or decision until the decisions that matter are settled. Asks in rounds, each question with a recommended answer, and ends with a decision ledger.
+name: grilling
+description: Manual trigger only (/grilling <plan or idea>). Interview the user about a plan, design or decision until the decisions that matter are settled. Asks in rounds, each question with a recommended answer, and ends with a decision ledger.
 disable-model-invocation: true
 argument-hint: "<plan, design or decision to stress-test>"
 ---
 
-# Grill Me
+# Grilling
 
 This skill adds procedure to the global `AGENTS.md` and ranks as Discipline (default); `AGENTS.md` wins on conflict. It is read-only: it edits nothing and starts no work. The user owns every decision; you own every fact.
 
