@@ -50,7 +50,7 @@ type Verdict = "PASS" | "FAIL" | "WARN" | "SKIP" | "INFO";
 const VERDICTS: Verdict[] = ["PASS", "FAIL", "WARN", "SKIP", "INFO"];
 
 /** Skills this repository deploys to `<config>/skills/`. */
-const SKILLS = ["code-change", "handoff", "conventional-commits", "review-full", "swarm"];
+const SKILLS = ["code-change", "handoff", "conventional-commits", "review-full", "swarm", "grill-me"];
 
 /** Deployed path of the usage-ledger script, relative to the config directory. */
 const LEDGER_SCRIPT = "skills/review-full/scripts/usage-ledger.ts";
@@ -1435,7 +1435,7 @@ function probeTool(context: Context, tool: "Bash" | "PowerShell", id: string): H
   return run;
 }
 
-/** Records whether the session lists the five deployed skills. */
+/** Records whether the session lists the deployed skills. */
 function judgeSkills(context: Context, run: HeadlessRun): void {
   const listed = new Set([...asStrings(run.init.skills), ...asStrings(run.init.slash_commands)]);
   const missing: string[] = [];

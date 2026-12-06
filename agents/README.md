@@ -8,7 +8,7 @@ directory; on Windows `~/.claude` is `%USERPROFILE%\.claude`.
 | `AGENTS.md` | `~/.claude/AGENTS.md` | Always-loaded core. It names the skill to load for each procedure and keeps the essential rules itself, so they hold when a skill does not load |
 | (create on the target) | `~/.claude/CLAUDE.md` | Two lines: `@AGENTS.md` and `@RTK.md` (the second only where RTK is installed). Claude Code does not load a user-level `AGENTS.md` by itself |
 | `rules/*.md` | `~/.claude/rules/` | Code-style rules. Their `paths` frontmatter loads them only when a matching source file is read or edited |
-| `skills/*` | `~/.claude/skills/` | On-demand procedures: `code-change` (test-first and engineering), `handoff` (delegation and context moves), `conventional-commits` (writes the usage ledger after committing), `review-full` (code review; user-invoked only, subagent fan-out, writes the usage ledger), `swarm` (parallel agents; user-invoked only, quota heavy) |
+| `skills/*` | `~/.claude/skills/` | On-demand procedures: `code-change` (test-first and engineering), `handoff` (delegation and context moves), `conventional-commits` (writes the usage ledger after committing), `review-full` (code review; user-invoked only, subagent fan-out, writes the usage ledger), `swarm` (parallel agents; user-invoked only, quota heavy), `grill-me` (interview about a plan or design; user-invoked only, read-only) |
 | `settings.permissions.json` | merge into `~/.claude/settings.json` | Technical enforcement for the Safety rules; its only `allow` rules let the usage-ledger script's `record` command run without a prompt |
 | `check-deployment.ts` | (stays in this repository) | Run it on the target machine after deploying: `bun agents/check-deployment.ts`. See Deployment check below |
 
