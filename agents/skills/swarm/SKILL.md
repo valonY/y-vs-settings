@@ -22,7 +22,7 @@ This skill extends `AGENTS.md` (Discipline, tier 4). Safety (tier 1) and Mainlin
   - **macOS** (`darwin`, `Bash` with `/Users/...` POSIX paths): read `references/macos-shells.md` once before briefing.
 - **`branch` mode (`isolation: "worktree"`):** read `references/worktree-runbook.md` before evaluating `branch` Pre-flight, taking over a worktree, landing, or tearing down.
 
-**Raw `git` invariant (canonical source — expand verbatim in every worker brief using the active OS wrapper from `windows-shells.md §1` or `macos-shells.md §1`):**
+**Raw `git` invariant (canonical source — expand verbatim in the brief of every worker that runs a shell, using the active OS wrapper from `windows-shells.md §1` or `macos-shells.md §1`):**
 
 ```text
 git --no-pager -c core.quotepath=false -c color.ui=false -c "credential.helper=" -c credential.interactive=never -c "core.askPass="
@@ -66,7 +66,7 @@ Read capabilities from the tool schema in front of you, not from a version numbe
 ## 3. Workspace mode, testing regime and ownership
 
 - **One owner per file (case-insensitive on Windows NTFS and default macOS APFS):** `Foo.ts` and `foo.ts` collide. Ownership covers test files, index/barrel exports, configs and lockfiles; merge or serialize overlaps.
-- **Fix shared interfaces first:** put the agreed contract inline in every brief, whatever its length. When pieces build or test against a shared type or interface file, write that file yourself before the first wave (`share` only: a `branch` worktree does not hold uncommitted files). Keep the files that every piece would touch only to register itself (barrel exports, route tables) for yourself, and wire them after landing (Section 7). When a contract changes mid-run, give the change to every piece that uses it: through `SendMessage` while the piece runs, otherwise in a follow-up brief (Section 2 continuation).
+- **Fix shared interfaces first:** put the agreed contract inline in every brief, whatever its length. When pieces build or test against a shared type or interface file, write that file yourself before the first wave and choose `share` (a `branch` worktree does not hold uncommitted files). Keep the files that every piece would touch only to register itself (barrel exports, route tables) for yourself, and wire them after landing (Section 7 step 1). Enter every file you write or keep as a `coordinator` row in the Roster: verifiers and acceptance then treat it as owned, and compaction keeps it. When a contract changes mid-run, give the change to every piece that uses it: through `SendMessage` while the piece runs, otherwise in a follow-up brief (Section 2 continuation).
 
 Run this read-only **Pre-flight** (raw `git` invariant):
 1. `git rev-parse --is-inside-work-tree`, `git rev-parse --show-toplevel` (`repo_root`), `git rev-parse --verify HEAD` (`base_sha`). Unborn `HEAD` or no git repo: use `share` only, and every git check of owned files in later steps becomes a direct read of those files.
@@ -85,7 +85,7 @@ Run this read-only **Pre-flight** (raw `git` invariant):
 
 **Testing regime (`AGENTS.md` Testing, `/code-change`):**
 - **Tests prohibited** (user, repo or hook): no adding, editing or running tests, existing ones included, and no replacement scripts; only the static verification floor (build/type-check/lint) stays.
-- **Otherwise** each author follows `/code-change` on its slice of the closed test list, with its own test files, when its tests can run in isolation (`branch` with offline deps, or `share` with a non-colliding runner and cache); cross-piece caller tests run at integration. When they cannot (shared build locks, missing offline deps), never batch-write red tests and never skip test-first silently: explore in parallel (`inherit`) and code sequentially in the coordinator, unless the user switches testing off.
+- **Otherwise** each author follows `/code-change` on its slice of the closed test list, with its own test files, when its tests can run in isolation (`branch` with offline deps, or `share` with a non-colliding runner and cache); cross-piece caller tests run at integration. When they cannot (shared build locks, missing offline deps), never batch-write red tests and never skip test-first silently: explore in parallel (`inherit`) and code sequentially in the coordinator, unless the user switches testing off. A piece that `/code-change` exempts from red-green (docs, configuration, no test runner, a behaviour-preserving change) stays parallel: its brief names the direct check and carries no Rule 4.
 
 **Gitlink guard:** while any `.claude/worktrees/` exists, **never** run `git add -A` or `git add .` in `<repo_root>` (stages unignored worktrees as mode `160000` gitlinks). Stage explicit paths only.
 
@@ -97,7 +97,7 @@ Keep a compact **Roster** in context (no external files):
 - **Compaction / handoff preservation (`AGENTS.md`):** preserve the requirement ledger, the Roster, the Pre-flight pre-existing dirty/untracked file list (if non-empty), and any temp `.patch` path verbatim.
 - **Names:** `[a-z0-9-]+` slug by job/slice (`parser`, `auth-slice`, `verifier-api`), never `agent-1`.
 - **States:** `pending` (queued wave) -> `working` -> `verifying` -> `rework(n/3)` (back to `verifying`) -> `accepted` -> `landed` -> `removed` (confirmed deleted, or `share`/`inherit` closed), plus `blocked` and `stopped` (paused with partial work preserved: deleted only when the user rejects the piece).
-- **Rounds:** at most 3 per piece. Round 3 must use a different approach: the coordinator takes the piece over, or a fresh worker gets the findings and the approaches already tried. A piece whose third round fails becomes `stopped`.
+- **Rounds:** every attempt is a round: the first run is round 1 and each rework adds one, so the first rework is `rework(2/3)`. At most 3 per piece. Round 3 must use a different approach: the coordinator takes the piece over, or a fresh worker gets the findings and the approaches already tried. A piece whose third round fails becomes `stopped`.
 - **Recovery:** user-decision `blocked` and `stopped` return to `working` only after the user resolves the blocker or approves resuming (resetting `Rounds` to `0/3` when resuming a `stopped` piece); coordinator-resolvable `blocked` within the user's request (split proposal, auto-denied work moved to the coordinator) may resume directly.
 
 Use the six `/handoff` fields plus `Report`, inline (holds even if `/handoff` fails to load):
@@ -124,13 +124,13 @@ Write every brief self-contained: the worker has not seen this conversation or t
    - Obey every repeated user correction and testing regime. Do **not** call `Agent`/`Task` to spawn nested workers (if splitting is needed, return `[blocked]` with the proposed split). When the same failure comes back twice, switch to a different approach; return `[blocked]` only when no approach is left (`AGENTS.md` Spinning).
    - **Deliver the brief, not an easier version.** Do not narrow the scope, stub or mock out the behaviour the brief asks for, leave `TODO`/placeholder code, drop a case, swallow an error, delete, skip or disable a test, or hard-code an answer to pass a check. If the brief cannot be met as written, return `[blocked]`; never report a substitute as `[done]`.
    - **A `[blocked]` needs evidence:** the exact command and its decisive output line, or the rule that forbids the step. "Too complex", "out of scope", "environment issue" or "ran out of time" without that evidence is not a blocker.
-2. **All workers — Offline & active OS/shell:** inject the expanded raw `git` wrapper plus the single active OS/shell offline CLI flags and hygiene block from `references/windows-shells.md` or `references/macos-shells.md`.
+2. **Workers that run a shell — Offline & active OS/shell** (omit for `Read`/`Glob`/`Grep`-only workers): inject the expanded raw `git` wrapper, the hygiene block of the single active OS/shell (its untracked link check goes to verifiers only), and the offline CLI rows of the ecosystems this repository uses, from `references/windows-shells.md` or `references/macos-shells.md`.
 3. **Authors only (omit for read-only `inherit` workers):**
    - Run **zero** mutating `git` commands (`add`, `commit`, `checkout`, `switch`, `branch`, `restore`, `reset`, `stash`, `clean`).
    - In `branch` mode, run expanded `git [-C '<wt>'] rev-parse HEAD` **before editing** (`-C '<wt>'` on worktree takeover) and return `[blocked]` on `base_sha` mismatch.
    - Preserve file line endings; before reporting in a git repo with `HEAD`, self-check with expanded `git [-C '<wt>'] status --short -uall` and `git [-C '<wt>'] diff HEAD --stat`.
 4. **Test-first authors only (inject only when per-piece red-green is active):**
-   - Follow `/code-change` one item at a time (red for missing behaviour, minimal green; mark guards; never weaken/delete tests; surgical edits). In `Verified:`, give for each R-item the failing line seen at red (for a guard, the word `guard`) and the command that passed at green.
+   - Follow `/code-change` one item at a time (red for missing behaviour, minimal green; mark guards; never weaken/delete tests; surgical edits). In `Verified:`, give for each R-item the failing line seen at red (for a guard, the word `guard`; for an item the brief marks as not red-green, its direct check) and the command that passed at green.
    - Once green, run owned/adjacent existing tests once (leave cross-piece caller tests to coordinator integration); fix breaks you caused, report pre-existing/unrelated failures without repairing them.
    - After 2 env-stall attempts, stop test work, deliver with one direct check and report the failing command and output as the reason.
 
@@ -159,10 +159,10 @@ Write every brief self-contained: the worker has not seen this conversation or t
 
   They edit nothing, write no tests, add no scope and obey any test prohibition.
 - **Acceptance (coordinator, before `accepted`):**
-  1. Compare the report's `Changed:` with the real `status`/`diff` inside the piece's owned scope (the pre-existing dirty list excluded). An owned file missing from either side goes back to the author. An edit outside the owned scope, the other pieces' scopes and the pre-existing list is a scope breach: it goes back to the author, who undoes it with its edit tools (its own edit, so no git command is needed).
+  1. Compare the report's `Changed:` with the real `status`/`diff` inside the piece's owned scope (the pre-existing dirty list excluded). An owned file missing from either side goes back to the author. An edit outside the owned scope, the other pieces' scopes and the pre-existing list is a scope breach: it goes back to the author to undo without git. The author edits a changed file back, and deletes a file it created (its own creation, a two-way door).
   2. A `[done]` whose `Left:` names an in-scope item is not done: send it back. Mark the R-item not delivered only when the piece's Rounds are spent.
   3. Each owned R-item needs the verifier's evidence line, and you check each line yourself: read the cited `file:line`, or re-run the cited command when it is read-only. A line that does not hold goes back. A substitute hit that replaces requested behaviour goes back; a legitimate use (a test double, an existing pattern) is noted, not sent back.
-  4. A `[blocked]`, an env-stall or a `not verified` reason without evidence, or a test-first `Verified:` that lacks an item's red line (a guard and an evidenced env-stall aside), goes back as rework (it counts toward Rounds). With evidence, check it yourself before you accept it or take it to the user: read the rule, or re-run the command once the wave's authors have stopped, when it is read-only or the project's own build, test or lint (two-way per `AGENTS.md`; tests only when not prohibited). For any other command, inspect its output and the current state.
+  4. A `[blocked]`, an env-stall or a `not verified` reason without evidence, or a test-first `Verified:` that lacks an item's red line (a guard, an item the brief marks as not red-green, and an evidenced env-stall aside), goes back as rework (it counts toward Rounds). With evidence, check it yourself before you accept it or take it to the user: read the rule, or re-run the command once the wave's authors have stopped, when it is read-only or the project's own build, test or lint (two-way per `AGENTS.md`; tests only when not prohibited). For any other command, inspect its output and the current state.
   5. Triage findings: a real defect inside the brief goes back to the author with the finding quoted verbatim (Section 2 continuation), then to verification again; a style preference or an idea outside the request is noted for the final reply, not sent back (`AGENTS.md`: a finding is not a requirement).
 - **Stalls & ambiguous timeouts:**
   - Partial exit / hit turn cap without Section 6 footer: inspect files/diff first, then continue.
@@ -197,6 +197,7 @@ Keep turns short; use the raw `git` invariant throughout. Execute in order:
 1. **Land pieces:**
    - `share`: edits are already in `<repo_root>`; verify only owned files changed.
    - `branch`: run **Section 1** of `${CLAUDE_SKILL_DIR}/references/worktree-runbook.md` (cross-worktree Phase A dry-run -> Phase B apply).
+   - Then wire the registration files of the `coordinator` row, if any (Section 3).
 2. **Verify landed & run seam check:**
    - Confirm expected files via `git -C '<repo_root>' status --short -uall` and `git -C '<repo_root>' diff HEAD --stat` (unignored `?? .claude/worktrees/agent-<id>/` entries are expected before teardown).
    - Check each coordinator-owned (cross-piece) R-item directly.

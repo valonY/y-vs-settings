@@ -44,7 +44,7 @@ Run steps 1–3 for **every** accepted `'<wt>'` before running Phase B for **any
 1. **Main-checkout & worktree base/scope audit:**
    - Verify `<repo_root>` has not moved or entered a git op: `git -C '<repo_root>' rev-parse HEAD` equals `<base_sha>`, and `SKILL.md §3` Pre-flight step 2 (unmerged index + in-progress merge/rebase/cherry-pick/revert check) still passes cleanly. If not, **stop** and report.
    - Verify `git -C '<wt>' rev-parse HEAD` equals `<base_sha>`. If not, require `git -C '<wt>' merge-base --is-ancestor '<base_sha>' HEAD` and audit `git -C '<wt>' log --oneline '<base_sha>..HEAD'`; stop if `<base_sha>` is not an ancestor or any commit is unrelated upstream history.
-   - Audit `git -C '<wt>' status --porcelain=v1 -uall`; reject out-of-scope edits, touched secret paths (`SKILL.md §5`), or spurious whole-file line-ending churn back to the author.
+   - Audit `git -C '<wt>' status --porcelain=v1 -uall`, and when `HEAD` is not `<base_sha>` also `git -C '<wt>' -c diff.relative=false diff --no-renames --no-color --name-only '<base_sha>'` (committed files do not show in `status`); reject out-of-scope edits, touched secret paths (`SKILL.md §5`), or spurious whole-file line-ending churn back to the author.
 
 2. **Export & dry-run tracked diff:**
    - Pre-allocate a unique temp patch file under `SKILL.md`'s `<tmpbase>` (`$abs_patch` across all shells — record the literal path if Phase B runs in a later call, or keep Phase A+B in one PS script when `<tmpbase>` is non-ASCII):
