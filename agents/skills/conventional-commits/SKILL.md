@@ -70,7 +70,7 @@ Wherever a step says **ask**, use `AskUserQuestion` when available. Otherwise pr
 
 - **Header**: target <=50 chars for the whole line, hard cap 72. `@commitlint/config-conventional` defaults to 100; a project `commitlint` setting wins. Match the repo's commit language (default English).
 - **Type**: `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `chore`, `build`, `ci`, `style`, `revert` — by intent, not by touched file.
-- **Scope**: optional lowercase subsystem name; omit rather than use fillers like `misc`.
+- **Scope**: optional lowercase subsystem name; reuse the name the recent log (Step 1) already uses for that subsystem; omit rather than use fillers like `misc`.
 - **Subject**: imperative mood (`add`, not `added`/`adds`), lowercase start, no trailing period, no restated scope.
   - Under `@commitlint/config-conventional` `subject-case`, do not start with a capitalized proper noun (`fix: handle Redis timeout`, not `fix: Redis timeout`).
 - **Body**: `- ` bullets wrapped at 72 chars (2-space continuation). Explain motivation, root cause or constraints the diff cannot show; never invent a "why". Omit only when the header is the whole story (typo, pure dependency bump).
@@ -122,6 +122,7 @@ git -C '<top>' --no-pager -c color.ui=false log -n 10 --oneline
     - Exclude them from reading, diffing and staging. List every excluded path to the user.
     - The names are a heuristic. When the user names one of them as safe to commit (a template, an example, a config without credentials), treat it as a normal file.
     - On `R`/`C  old -> new`, if either side matches, exclude both.
+    - A deletion (`D` in either status column) commits no value: stage it, or keep it staged, like any deleted file, still without reading or diffing the path.
   - **Clutter and nested repos**: exclude and flag OS clutter (`.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`, build output) and untracked nested repos or worktrees (`?? <dir>/`, e.g. `.claude/worktrees/`). Never `git add` them: that embeds a broken `160000` gitlink.
   - **Untracked (`??`) symlinks and junctions**: `status --porcelain=v1` omits mode bits on `??`.
     - Strip a trailing `/` (and `\` on Windows) from every component, and anchor at `<top>`.
@@ -145,7 +146,7 @@ git -C '<top>' --no-pager -c core.quotepath=false -c diff.noprefix=false -c diff
   - **Other in-progress ops** (`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD` via `rev-parse --verify -q`): do not hunk-split; commit the index as it stands, as one commit for the op.
   - **Detached `HEAD`** (`git -C '<top>' --no-pager branch --show-current` empty): warn that commits will be orphaned unless attached to a branch.
 - **Pre-staged changes**:
-  - **Secrets and OS clutter**: never keep a secret in Group 1; report it as `<REDACTED>` (Draft-only: flag it without unstaging).
+  - **Secrets and OS clutter**: never keep a secret in Group 1, except a staged deletion (filter rule above); report it as `<REDACTED>` (Draft-only: flag it without unstaging).
     - In Write mode, apply the index-loss gate below first (normal and unborn `HEAD`), then unstage each secret (both `old` and `new` on `R`/`C`).
     - Normal `HEAD`: `git -C '<top>' restore --staged '--' ':(literal)<path>'`. Unborn `HEAD`: `git -C '<top>' rm --cached '--' ':(literal)<path>'`, adding `-f` after confirmation when working-tree edits or deletions exist.
     - Flag staged OS clutter and recommend unstaging it.
@@ -161,7 +162,7 @@ git -C '<top>' --no-pager -c core.quotepath=false -c diff.noprefix=false -c diff
 
 ### 2. Plan the split (by hunk, not just file)
 
-Group changes so each group is one logical change describable in one header. Split text files by hunk when concerns mix; keep tests with their implementation; separate refactors from features and fixes. Order groups so every intermediate commit builds and stays `git bisect` / `git revert` safe.
+Group changes so each group is one logical change describable in one header. Split text files by hunk when concerns mix; keep tests with their implementation; separate refactors from features and fixes. Order groups so every intermediate commit builds and stays `git bisect` / `git revert` safe; merge groups that cannot build apart in any order.
 
 ### 3. Propose every group
 
@@ -201,11 +202,11 @@ After an edit, a regeneration or a regroup, show the changed blocks and ask agai
 
 Run this step for each approved group in order.
 
-- **Kept pre-staged Group 1**: skip staging (`git add` would overwrite partial hunks); go straight to index verification.
+- **Already staged** (a kept pre-staged Group 1, the fast path, or the index of an in-progress merge, cherry-pick or revert): skip staging (`git add` would overwrite partial hunks and pull in unstaged edits); go straight to index verification.
 - **Whole files** (including deletions, binaries, symlinks `120000`, and submodules `160000` — a dirty-only submodule ` M` is a `git add` no-op until committed inside the submodule): `git -C '<top>' add '--' ':(literal)<repo-path>' ...`
 - **Partial tracked or untracked text files**, and **out-of-scope pathspec commits**: follow `references/staging-and-os.md` (Sections 2–3 for non-interactive `git apply --cached --recount --whitespace=nowarn`; Section 5 for pathspec commits).
 
-Verify the index matches `Files:`. For partial or kept pre-staged groups, also inspect `diff --cached --no-color`, excluding any secret paths in the index:
+Verify the index matches `Files:`. For partial or already-staged groups, also inspect `diff --cached --no-color`, excluding any secret paths in the index:
 
 ```text
 git -C '<top>' --no-pager -c core.quotepath=false diff --cached --no-color --stat --summary
@@ -246,13 +247,13 @@ git -C '<top>' --no-pager -c color.ui=false log '@{upstream}..HEAD' --oneline
 ```
 
 - **Exact upstream**: `branch.<branch>.remote` and `branch.<branch>.merge` (`refs/heads/<remote-branch>`) stay unambiguous even when names contain `/`.
-- **No remote upstream** (unset, detached `HEAD`, or local-tracking `.`): use `git -C '<top>' --no-pager -c color.ui=false log HEAD --not --remotes --oneline` when `for-each-ref --count=1 refs/remotes` is non-empty; else count with `rev-list --count HEAD`. Ask if several remotes exist.
+- **No remote upstream** (unset, detached `HEAD`, local-tracking `.`, or the `'@{upstream}'` log fails because its tracking ref is gone): use `git -C '<top>' --no-pager -c color.ui=false log HEAD --not --remotes --oneline` when `for-each-ref --count=1 refs/remotes` is non-empty; else count with `rev-list --count HEAD`.
 - **Mismatched upstream**: if `<remote-branch>` differs from `<branch>` (e.g. tracking `origin/main`), warn and show an explicit refspec.
 
-Report the number of unpushed commits and the exact push command; do not ask whether to push. Push only when the user asks. A request that already named this push counts as the ask, unless the push triggers a deploy or release (`AGENTS.md` Safety).
+Report the number of unpushed commits and the exact push command; do not ask whether to push. Where the command needs a remote (several exist) or a branch that nothing gives, leave `<remote>` or `<branch>` open in the report, and ask for it only when the user asked for the push. Push only when the user asks. A request that already named this push counts as the ask, unless the push triggers a deploy or release (`AGENTS.md` Safety).
 
 - **To the upstream** (attached branch whose upstream is unset or matches): `git -C '<top>' push '<remote>' '<branch>'` (add `-u` if unset).
-- **To another branch** (required on detached `HEAD` or a mismatched upstream): `git -C '<top>' push '<remote>' 'HEAD:refs/heads/<branch>'`; ask for the branch if not given.
+- **To another branch** (required on detached `HEAD` or a mismatched upstream): `git -C '<top>' push '<remote>' 'HEAD:refs/heads/<branch>'`.
 
 ### 7. Usage ledger
 

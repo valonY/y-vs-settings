@@ -61,8 +61,8 @@ Pre-allocate a temp file (Section 1) and write a UTF-8 without BOM patch where:
 - **Metadata lines (`diff --git` through `@@ -0,0 +1,1 @@`) ALWAYS use LF.**
 - **`+` content lines match the index's expected EOL** (`git apply --cached` bypasses `core.autocrlf` clean filters):
   - Check `git -C '<top>' --no-pager config --get core.autocrlf` and `git -C '<top>' --no-pager -c core.quotepath=false check-attr text eol '--' '<repo-path>'`. Never pass `:(literal)` to `check-attr`: it always treats paths literally.
-  - **LF** when `eol` is `lf` or `crlf`, `text` is set or `auto`, or `core.autocrlf` is `true` or `input`: Git normalizes the index to LF.
-  - **CRLF** only when the working-tree file has CRLF and one of these holds: `text` is `unset` (`-text`); or `text` and `eol` are both `unspecified` and `core.autocrlf` is `false` or unset. Write the mixed-EOL patch byte-accurately per Section 2, or stage the file whole under CLM without `Bash`.
+  - **CRLF** when the working-tree file has CRLF and Git does not convert the path: `text` is `unset` (`-text`), whatever `eol` and `core.autocrlf` say; or `text` and `eol` are both `unspecified` and `core.autocrlf` is `false` or unset. Write the mixed-EOL patch byte-accurately per Section 2, or stage the file whole under CLM without `Bash`.
+  - **LF** in every other case (`text` set or `auto`, `eol` set, or `text` unspecified with `core.autocrlf` `true` or `input`): Git normalizes the index to LF.
 
 ```text
 diff --git a/<repo-path> b/<repo-path>
@@ -122,12 +122,13 @@ Use when the user named specific files/paths (for Write Mode or Repair Mode's Am
    - Unstage out-of-scope entries (applying `SKILL.md` Step 1's irreversible index-loss gate to them first), OR
    - Commit (or amend) the scoped files whole via pathspecs while leaving out-of-scope staged entries untouched in the index.
 2. **Constraints on pathspec commits**:
-   - Disallowed during `MERGE_HEAD`, `CHERRY_PICK_HEAD`, or `REVERT_HEAD`.
+   - Disallowed during `MERGE_HEAD`, `CHERRY_PICK_HEAD`, or `REVERT_HEAD`, and for a case-only rename (`R  Foo.ts -> foo.ts`) of a scoped file on APFS or NTFS, where the pathspec commit fails: unstage the out-of-scope entries instead.
    - Pass only **filtered non-secret file paths** (never directory pathspecs that could sweep in tracked secrets). For any staged rename (`R  old -> new`) touching a scoped file, include **both** `old` and `new` so the rename is not split.
    - Cannot hunk-split; commits whole files using implicit `--only` (overwriting each `<scoped-file>`'s index entry with its working-tree copy).
    - Apply `SKILL.md` Step 1's irreversible index-loss gate if any `<scoped-file>` itself has non-space in both `porcelain=v1` XY columns (`AM`, `MM`, `AD`, `AT`, etc.) before proceeding.
 3. **Stage, verify, and commit**:
-   - After any index-loss gate, stage **all** scoped files first (`git -C '<top>' add '--' ':(literal)<scoped-file>' ...`) so staged state matches what `--only` commits on both normal and unborn `HEAD`.
+   - Work one group at a time: `<scoped-file>` below means the files of the current group.
+   - After any index-loss gate, stage them first (`git -C '<top>' add '--' ':(literal)<scoped-file>' ...`) so staged state matches what `--only` commits on both normal and unborn `HEAD`. Leave the `old` side of a staged rename out of this `git add`: it is in neither the working tree nor the index, and `git add` fails on it. The commit below still names both sides.
    - Verify only the scoped files (instead of matching the full index):
      `git -C '<top>' --no-pager -c core.quotepath=false diff --cached --no-color --stat --summary '--' ':(literal)<scoped-file>' ...`
    - Append `'--' ':(literal)<scoped-file>' ...` to the `git commit [--amend] --cleanup=whitespace -F ...` command in `SKILL.md` Step 5 / Section 4 above.
