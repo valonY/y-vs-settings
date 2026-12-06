@@ -74,6 +74,13 @@ const GIT_TIMEOUT_MS = 20_000;
 /** Tools whose input names a file that the session edited. */
 const EDIT_TOOLS = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
 
+/**
+ * A file in the scratchpad Claude Code gives a session: a `scratchpad` directory below a `claude…`
+ * directory of the system temp directory. Such a file is a working file, not a result, so it is not
+ * listed as edited. Tested on a path with forward slashes.
+ */
+const SCRATCHPAD = /\/te?mp\/claude[^/]*\/(?:[^/]+\/)*scratchpad\//i;
+
 /** Model id on the rows Claude Code writes itself (a usage-limit or API error notice): they are not replies. */
 const SYNTHETIC_MODEL = "<synthetic>";
 
@@ -400,13 +407,13 @@ class Session {
     if (text.length > turn.longest.length) turn.longest = text;
   }
 
-  /** Records the files that the edit tool calls of an assistant row name. */
+  /** Records the files that the edit tool calls of an assistant row name, except scratchpad files. */
   #addEdits(content: Content): void {
     if (!Array.isArray(content)) return;
     for (const block of content) {
       if (block?.type !== "tool_use" || !EDIT_TOOLS.includes(block.name ?? "")) continue;
       const file = block.input?.file_path ?? block.input?.notebook_path;
-      if (typeof file === "string" && file) this.#files.add(file);
+      if (typeof file === "string" && file && !SCRATCHPAD.test(slashed(file))) this.#files.add(file);
     }
   }
 
