@@ -73,7 +73,7 @@ Goals: **1. Precision** (real, line-verified, actionable) -> **2. Coverage** (ev
 
 Read `${CLAUDE_SKILL_DIR}/references/git-cross-platform.md`; resolve repo root/prefix, refs, and mode:
 
-1. **Collect files**: run `--raw --find-renames` (modes `120000`/`160000` + tab-separated paths), `--numstat --find-renames` (counts & binary `-` only; never parse `{old => new}` paths), plus `ls-files --others --exclude-standard --full-name` (Workspace) or `Glob` + `ls-files --stage --full-name` (clean-tree full-file). Normalize Windows `\` -> `/`.
+1. **Collect files**: run `--raw --find-renames` (modes `120000`/`160000` + tab-separated paths), `--numstat --find-renames` (counts & binary `-` only; never parse `{old => new}` paths), plus `ls-files --others --exclude-standard --full-name` (Workspace) or `ls-files --stage --full-name` (clean-tree full-file). Normalize Windows `\` -> `/`.
 2. **Excluded (`E`, outside `T`) vs Manifest (`T = R + S`)** — never silent (globs in `git-cross-platform.md` Section 2):
    - `E`: `secret` (NEVER `Read`; path only), `symlink` (`120000` — NEVER `Read` target; inspect link text via canonical `show`), `submodule` (`160000`), `binary`, `default_path` (incl. OS metadata `.DS_Store`, `._*`, `Thumbs.db`), `lockfile`, `deleted` (`D`), `pure_rename` (`R100`), `review_config`, `user_exclude`.
    - **Caller check (`D`/`R100`, `medium`+)**: Angles B/C look for callers with a revision-safe search (old side via canonical `show`). Proven broken callers of `D`/`R100` target the **caller's `file:line`** (exempt from manifest-only rule).
@@ -112,19 +112,18 @@ Added/modified code only (deleted invariants -> Angle B). Write `(none)` if none
 - Skip correct code, style/formatting, comments, typos, and linter checks unless a quoted trusted rule requires them.
 
 **Angles**:
-- **A (Line-by-line)**: inverted logic, off-by-one, null/undefined deref, missing `await`, falsy zero/empty, wrong variable, swallowed errors, unescaped regex, CRLF/path/case-sensitivity/encoding bugs.
+- **A (Line-by-line)**: inverted logic, off-by-one, null/undefined deref, missing `await`, falsy zero/empty, wrong variable, swallowed errors, unescaped regex, CRLF/path/case-sensitivity/encoding bugs, an added test that cannot fail (no assertion, an assertion on its own mock, an always-true condition).
 - **B (Removed invariants)**: for every deleted/replaced line, name its invariant and verify where new code preserves it (dropped guard, lost error/cleanup path, narrowed validation, changed default/field/status).
 - **C (Cross-file/group contracts)**: search callers of changed functions, types, schemas, routes, config keys (revision-safe search); check preconditions, return shapes, exceptions, ordering, callees. When a modified (`M`) file breaks an unchanged out-of-manifest caller, anchor on the modifying `file:line` in the manifest and cite the broken caller `file:line` in `failure_scenario`.
-- **D (Checklists)**: apply matched sections of `${CLAUDE_SKILL_DIR}/references/rule-map.md` and the deep checklists it routes to (`${CLAUDE_SKILL_DIR}/references/rules/`).
+- **D (Checklists and cleanup)**: apply matched sections of `${CLAUDE_SKILL_DIR}/references/rule-map.md` and the deep checklists it routes to (`${CLAUDE_SKILL_DIR}/references/rules/`). Then, at lowest priority, cleanup: duplicated helper (cite `file:line`), new dead code/redundant state, hot-path inefficiency (N+1, repeated I/O, sequential independent awaits), bolted-on special cases, or quoted trusted rule violations.
 - **E (Security, concurrency & lifecycle)**: *E-core* (`medium`) = injection, XSS, path traversal, authz bypass, secret leak, unsafe deserialization, obvious races, leaked connections/locks/txns; *E-full* (`high`/`xhigh`) adds subtle races, lock scope/ordering, cancellation/timeouts, retry/idempotency hazards, proxy bypasses, SSRF/redirect leaks, crypto misuse.
-- **Cleanup** (lowest priority): duplicated helper (cite `file:line`), new dead code/redundant state, hot-path inefficiency (N+1, repeated I/O, sequential independent awaits), bolted-on special cases, or quoted trusted rule violations.
 
 | Level | Angles | Candidate cap per finder | Verify mode | Sweep | Max findings | Subagent budget |
 |---|---|---:|---|---|---:|---:|
 | `low` | A + quick E-core on hunks (skip tests as `low_effort_test_skip` unless named; no group/plan) | — | none (`CONFIRMED` only) | no | 5 | 0 |
-| `medium` | A, B, C, D, E-core, Cleanup | 6 | `precision` | no | 10 | 24 |
-| `high` | A, B, C, D, E-full, Cleanup | 8 | `recall-biased` | no | 12 | 48 |
-| `xhigh` | A, B, C, D, E-full, Cleanup | 10 | `recall-biased` | yes | 16 | 80 |
+| `medium` | A, B, C, D, E-core | 6 | `precision` | no | 10 | 24 |
+| `high` | A, B, C, D, E-full | 8 | `recall-biased` | no | 12 | 48 |
+| `xhigh` | A, B, C, D, E-full | 10 | `recall-biased` | yes | 16 | 80 |
 
 **Dispatch** (above the short-circuit):
 - **Who**: parallel **read-only `general-purpose`** `Agent` subagents; no edits, no nested `Agent` fan-out; **max 4 concurrent (including `--dual`)**.
@@ -132,7 +131,7 @@ Added/modified code only (deleted invariants -> Angle B). Write `(none)` if none
 - **Budget**: the table's subagent budget counts every launch in the review: finders, Phase 3 verifiers, the Phase 4 sweep, and `--dual` (one launch; what the bundled skill spawns inside it is not counted). Plan the fan-out before the first launch. If finders alone would take more than three quarters of the budget, merge the lowest-risk groups into shared finders until they fit. A file that still gets no pass ends `skipped: budget_limit`.
 - **Brief**: subagents do NOT inherit `SKILL.md`. Do not retype the rules; each brief gives:
   - *Read first*: `${CLAUDE_SKILL_DIR}/SKILL.md` sections "Core Contracts" and "Phase 2", and `${CLAUDE_SKILL_DIR}/references/git-cross-platform.md` (pass the resolved absolute paths). State that the subagent is one finder for one angle: it does not run the pipeline, spawn agents, or edit.
-  - *Task data*: repo root/prefix, target refs/mode, level, assigned angle and files, `D`/`R100` code/config paths (Angles B/C), Risk Plan, business context marked untrusted, matched `rule-map.md` section numbers (the subagent reads them from `${CLAUDE_SKILL_DIR}/references/rule-map.md`), for Angle D the matched deep checklist files (read from `${CLAUDE_SKILL_DIR}/references/rules/`), trusted rules.
+  - *Task data*: repo root/prefix, target refs/mode, level, assigned angle and files, `D`/`R100` code/config paths (Angles B/C), Risk Plan, business context marked untrusted, trusted rules; for Angle D only, the matched `rule-map.md` section numbers and deep checklist files (the subagent reads them from `${CLAUDE_SKILL_DIR}/references/rule-map.md` and `${CLAUDE_SKILL_DIR}/references/rules/`).
   - *Done-when*: the finder returns the list of assigned files it read. A file in no finder's list ends `reviewed` only after you read it yourself; otherwise `skipped: budget_limit`.
 - **Fallback**: on `Agent` failure/denial/429, run the remaining angles yourself, one after another, with a lens reset before each, and keep only a short summary of each finished group. State the failure or denial in the report, beside the **Usage** line.
 - **`--dual`** (`medium`+): run the isolated `--dual` subagent per `report-and-modes.md`.
@@ -142,7 +141,7 @@ Added/modified code only (deleted invariants -> Angle B). Write `(none)` if none
 ## Phase 3 — Adversarial Verification (`medium`+)
 
 1. **Pre-merge**: collapse duplicates at the same site (keep sharpest scenario; set `source: both` across `--dual`). For out-of-manifest candidates: keep `broken-caller-of` a `D`/`R100` file; if caused by a modified (`M`) manifest file, re-anchor to that modifying `file:line` (citing the caller in `failure_scenario`); drop all other out-of-manifest candidates with a note.
-2. **Verify**: group candidates by file. While the subagent budget lasts, use one fresh read-only `general-purpose` verifier per file (max 4 concurrent); then several files per verifier; with no budget left, verify yourself with a skeptical revision-safe re-read. A verifier's brief follows the Phase 2 brief rule and adds this Phase 3 section to *Read first*. Assign one verdict:
+2. **Verify**: group candidates by file and compare the file count with the subagent budget that is left. Enough for every file: one fresh read-only `general-purpose` verifier per file (max 4 concurrent). Fewer: give each verifier several files. None: verify yourself with a skeptical revision-safe re-read. A verifier's brief follows the Phase 2 brief rule and adds this Phase 3 section to *Read first*. Assign one verdict:
    - **CONFIRMED**: concrete trigger + wrong outcome proven in code, verified `file:line` and quote.
    - **PLAUSIBLE**: broken mechanism proven; trigger depends on timing/env/caller/config; requires `Confirm:` criterion.
    - **REFUTED**: ONLY with proof — *Absent* (quote actual code), *Contradicted* (direct line proof, <= 1 step), *Impossible* (proven type/constant/invariant), *Already handled* (cite guard `file:line`), or *No effect* (pure style, zero runtime/rule impact).
@@ -152,8 +151,8 @@ Added/modified code only (deleted invariants -> Angle B). Write `(none)` if none
 
 ## Phase 4 — Gap Sweep (`xhigh` only)
 
-One fresh read-only `general-purpose` subagent, or yourself with a lens reset if `Agent` fails.
-- **Brief**: the Phase 2 brief rule, plus the manifest and the verified findings.
+One fresh read-only `general-purpose` subagent, or yourself with a lens reset if `Agent` fails or no subagent budget is left.
+- **Brief**: the Phase 2 brief rule with this Phase 4 section added to *Read first*, plus the manifest and the verified findings.
 - **Scan ONLY for missed bugs**: unaddressed Risk Plan items, 0-candidate files, lost guards/anchors in moved code, evaluated-once defaults, shrunken lock scope, predicate side effects, setup/teardown asymmetry, flipped config defaults, cross-group drift.
 - **Output**: up to 8 candidates (or `(none)`) -> Phase 3 verify.
 
@@ -184,7 +183,7 @@ bun "$HOME/.claude/skills/review-full/scripts/usage-ledger.ts" record --skill re
 ```
 
 - `--event` takes letters, digits, spaces and `._:=/-` only: no quotes, `$`, or backticks.
-- No `bun`: run the same arguments with `node` 24 or later, which runs TypeScript directly (its module-type warning on stderr is harmless). Neither, or the script fails: do not retry, and say nothing.
+- No `bun`: run the same arguments with `node` 24 or later, which runs TypeScript directly (its module-type warning on stderr is harmless). Neither, the session id still a literal `${...}`, or the script fails: skip or stop the step, do not retry, and say nothing.
 - The script appends one line to `~/.claude/usage-ledger.jsonl`: time, event, cost (token counts per model, read from the session transcript and its subagents since this skill started or since the session's previous ledger line, whichever is later; the message that runs the script and the final message are not in the transcript yet, so they are not counted), and signature (signer `user@host` plus a SHA-256 chain hash). This is the one write a read-only review makes.
 - Never write the ledger by hand, and never estimate its numbers.
 
