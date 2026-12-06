@@ -15,7 +15,7 @@ git -C '<top>' --no-pager -c color.ui=false log --oneline -n 20
 
 - **Working-tree & op preconditions** (read-only here — never stage before Step 3 approval):
   - Unmerged index (`git -C '<top>' --no-pager -c core.quotepath=false ls-files -u` non-empty) or unfinished merge/rebase/cherry-pick/revert (verify rebase dirs exist on disk per `SKILL.md` Step 1): stop and report.
-  - **Message-only amend** (`HEAD`): requires only an empty index (`git -C '<top>' diff --cached --quiet`); unstaged working-tree changes are untouched by `--amend`. If `HEAD` is an intentionally empty non-merge commit (`git -C '<top>' --no-pager show --first-parent -m '--format=' --name-only HEAD` empty), pass `--allow-empty` in Step 4.
+  - **Message-only amend** (`HEAD`): no requirement on the index or the working tree: `--amend --only` without paths rewrites the message and leaves staged and unstaged changes as they are. If `HEAD` is an intentionally empty non-merge commit (`git -C '<top>' --no-pager show --first-parent -m '--format=' --name-only HEAD` empty), pass `--allow-empty` in Step 4.
   - **Amend with edits** (user asks to fold staged or working-tree changes into `HEAD`): check the **entire index** upfront before Step 3 approval — forbid keeping pre-staged secrets (`SKILL.md` Step 1 unstage rule), flag staged OS clutter, and if unrelated files are already staged, ask whether to unstage them (applying Step 1's index-loss gate) or amend via scoped pathspecs (`references/staging-and-os.md` Section 5). Inspect intended edits read-only (filtering secrets per `SKILL.md` Step 1), verify the published boundary below, propose in Step 3, and stage only in Step 4 after approval.
   - **Older reword / squash / rebase**: require a clean working tree (handle Write mode or ask to stash first — never rebase on a dirty tree silently).
 - **Unpublished boundary** (uniformly safe across normal branches, mismatched upstreams such as `origin/main` when already pushed to `origin/<branch>`, local-tracking `.`, multi-remote, and detached `HEAD`):
@@ -74,7 +74,7 @@ Then **ask**: **Apply rewrite**, **Edit one**, **Change range**, or **Cancel**.
 
 ### Single most-recent commit (`HEAD`)
 
-- **Message-only amend**: confirm `git -C '<top>' diff --cached --quiet` so unrelated staged files are never silently absorbed (pass `--allow-empty` if amending an intentionally empty non-merge commit).
+- **Message-only amend**: add `--only` to the command below, with no paths, so staged files are never absorbed (pass `--allow-empty` if amending an intentionally empty non-merge commit).
 - **Amend with edits**: stage only the approved files/hunks (per `SKILL.md` Step 5 / `references/staging-and-os.md`) and verify `git -C '<top>' --no-pager -c core.quotepath=false diff --cached --no-color --stat --summary` (or `references/staging-and-os.md` Section 5's scoped-file verification when preserving unrelated staged files).
 - Run `git -C '<top>' commit --amend --cleanup=whitespace -F ...` using the commit-input method from `SKILL.md` Step 5 / `references/staging-and-os.md`.
 

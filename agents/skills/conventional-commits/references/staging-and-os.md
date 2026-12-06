@@ -122,13 +122,13 @@ Use when the user named specific files/paths (for Write Mode or Repair Mode's Am
    - Unstage out-of-scope entries (applying `SKILL.md` Step 1's irreversible index-loss gate to them first), OR
    - Commit (or amend) the scoped files whole via pathspecs while leaving out-of-scope staged entries untouched in the index.
 2. **Constraints on pathspec commits**:
-   - Disallowed during `MERGE_HEAD`, `CHERRY_PICK_HEAD`, or `REVERT_HEAD`, and for a case-only rename (`R  Foo.ts -> foo.ts`) of a scoped file on APFS or NTFS, where the pathspec commit fails: unstage the out-of-scope entries instead.
+   - Disallowed during `MERGE_HEAD`, `CHERRY_PICK_HEAD`, or `REVERT_HEAD`. Disallowed too when a scoped file is a case-only rename (`R  Foo.ts -> foo.ts`) on APFS or NTFS, or a staged deletion whose file is still on disk (`git rm --cached`): `--only` commits the working-tree copy, so the commit fails or drops the deletion. Unstage the out-of-scope entries instead.
    - Pass only **filtered non-secret file paths** (never directory pathspecs that could sweep in tracked secrets). For any staged rename (`R  old -> new`) touching a scoped file, include **both** `old` and `new` so the rename is not split.
    - Cannot hunk-split; commits whole files using implicit `--only` (overwriting each `<scoped-file>`'s index entry with its working-tree copy).
    - Apply `SKILL.md` Step 1's irreversible index-loss gate if any `<scoped-file>` itself has non-space in both `porcelain=v1` XY columns (`AM`, `MM`, `AD`, `AT`, etc.) before proceeding.
 3. **Stage, verify, and commit**:
    - Work one group at a time: `<scoped-file>` below means the files of the current group.
-   - After any index-loss gate, stage them first (`git -C '<top>' add '--' ':(literal)<scoped-file>' ...`) so staged state matches what `--only` commits on both normal and unborn `HEAD`. Leave the `old` side of a staged rename out of this `git add`: it is in neither the working tree nor the index, and `git add` fails on it. The commit below still names both sides.
+   - After any index-loss gate, stage them first (`git -C '<top>' add '--' ':(literal)<scoped-file>' ...`) so staged state matches what `--only` commits on both normal and unborn `HEAD`. Leave out of this `git add` every path that is in neither the working tree nor the index (the `old` side of a staged rename, a file removed with `git rm`): `git add` fails on it. The commit below still names it.
    - Verify only the scoped files (instead of matching the full index):
      `git -C '<top>' --no-pager -c core.quotepath=false diff --cached --no-color --stat --summary '--' ':(literal)<scoped-file>' ...`
    - Append `'--' ':(literal)<scoped-file>' ...` to the `git commit [--amend] --cleanup=whitespace -F ...` command in `SKILL.md` Step 5 / Section 4 above.

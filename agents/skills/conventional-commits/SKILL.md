@@ -122,7 +122,7 @@ git -C '<top>' --no-pager -c color.ui=false log -n 10 --oneline
     - Exclude them from reading, diffing and staging. List every excluded path to the user.
     - The names are a heuristic. When the user names one of them as safe to commit (a template, an example, a config without credentials), treat it as a normal file.
     - On `R`/`C  old -> new`, if either side matches, exclude both.
-    - A deletion (`D` in either status column) commits no value: stage it, or keep it staged, like any deleted file, still without reading or diffing the path.
+    - A plain deletion (`D` in one status column and a space in the other) commits no value: stage it, or keep it staged, like any deleted file, still without reading or diffing the path. `AD`, `MD` and the like still hold a staged value and stay excluded.
   - **Clutter and nested repos**: exclude and flag OS clutter (`.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`, build output) and untracked nested repos or worktrees (`?? <dir>/`, e.g. `.claude/worktrees/`). Never `git add` them: that embeds a broken `160000` gitlink.
   - **Untracked (`??`) symlinks and junctions**: `status --porcelain=v1` omits mode bits on `??`.
     - Strip a trailing `/` (and `\` on Windows) from every component, and anchor at `<top>`.
@@ -137,13 +137,13 @@ git -C '<top>' --no-pager -c core.quotepath=false -c diff.noprefix=false -c diff
 (Repeat with `--cached` for staged changes; omit `:(exclude,...)` if no secret paths exist.)
 
 - **State guards**:
-  - **Clean tree**: report and stop (or offer Repair if the user asked about the log).
   - **Unmerged index** (`git -C '<top>' --no-pager -c core.quotepath=false ls-files -u` non-empty — catches `UU`, `AA`, `DD`, `AU`, `UD`, `UA`, `DU`): stop and report conflicts.
   - **In-progress rebase**: check `rev-parse --verify -q REBASE_HEAD`, and whether `rebase-merge` or `rebase-apply` exists on disk.
     - Resolve each dir with `git -C '<top>' --no-pager -c core.quotepath=false rev-parse --git-path <dir>` (always exits `0`; prefix `<top>/` if relative).
     - Test it with `test -d '<path>'` on POSIX/Git Bash; on PowerShell, see `references/staging-and-os.md` Section 1.
     - If active, stop and report. Offer `git rebase --continue` or `--abort`; never a Write-mode `git commit`.
   - **Other in-progress ops** (`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD` via `rev-parse --verify -q`): do not hunk-split; commit the index as it stands, as one commit for the op.
+  - **Clean tree** with no operation in progress: report and stop (or offer Repair if the user asked about the log).
   - **Detached `HEAD`** (`git -C '<top>' --no-pager branch --show-current` empty): warn that commits will be orphaned unless attached to a branch.
 - **Pre-staged changes**:
   - **Secrets and OS clutter**: never keep a secret in Group 1, except a staged deletion (filter rule above); report it as `<REDACTED>` (Draft-only: flag it without unstaging).
@@ -152,17 +152,19 @@ git -C '<top>' --no-pager -c core.quotepath=false -c diff.noprefix=false -c diff
     - Flag staged OS clutter and recommend unstaging it.
   - **Draft-only, `MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`**: skip the rest of this list.
   - **Out-of-scope staged files** (user named specific paths): check the full index. If unrelated files are staged, skip the fast path and follow `references/staging-and-os.md` Section 5.
+  - **Staged-only request** ("commit what is staged"): the staged set is the scope. Leave unstaged and untracked changes out of every group, and take the fast path below when the staged set is one logical group.
   - **Single clean pre-staged group fast path**: no out-of-scope staged entries, no unstaged or untracked changes in scope, no staged secrets or clutter, one logical group. Go straight to Steps 3–4 (the user can still pick **Regroup**).
   - **Otherwise**: **ask** — keep the staged set as **Group 1**, or unstage all and regroup (`git -C '<top>' restore --staged '--' '.'` when `HEAD` exists; `git -C '<top>' rm --cached -r '--' '.'` on unborn `HEAD`).
   - **Irreversible index-loss gate**: before unstaging, or before pathspec-committing a partially staged file, look for:
     - an entry with non-space in both `porcelain=v1` XY columns, `??` aside (e.g. `AM`, `MM`, `RM`, `CM`, `TM`, `AT`, `MT`, `AD`, `MD`, `RD`, `CD`, `TD`);
-    - a case-only rename (`R  Foo.ts -> foo.ts`) on APFS or NTFS.
+    - a case-only rename (`R  Foo.ts -> foo.ts`) on APFS or NTFS;
+    - a staged deletion whose file is still on disk (`git rm --cached`: `D` in the first column, and usually a `??` line for the same path).
 
     If one exists, warn that staged-only state will be destroyed and confirm first. On unborn `HEAD` with working-tree edits or deletions, pass `-f`: `git -C '<top>' rm --cached -f -r '--' '.'`.
 
 ### 2. Plan the split (by hunk, not just file)
 
-Group changes so each group is one logical change describable in one header. Split text files by hunk when concerns mix; keep tests with their implementation; separate refactors from features and fixes. Order groups so every intermediate commit builds and stays `git bisect` / `git revert` safe; merge groups that cannot build apart in any order.
+Group changes so each group is one logical change describable in one header. Split text files by hunk when concerns mix; keep tests with their implementation, and a lockfile or generated file with the change that causes it; separate refactors from features and fixes, and formatting-only changes from behaviour changes. Order groups so every intermediate commit builds and stays `git bisect` / `git revert` safe, a preparatory refactor before the change that needs it; merge groups that cannot build apart in any order.
 
 ### 3. Propose every group
 
