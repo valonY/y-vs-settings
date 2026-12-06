@@ -66,7 +66,7 @@ Read capabilities from the tool schema in front of you, not from a version numbe
 ## 3. Workspace mode, testing regime and ownership
 
 - **One owner per file (case-insensitive on Windows NTFS and default macOS APFS):** `Foo.ts` and `foo.ts` collide. Ownership covers test files, index/barrel exports, configs and lockfiles; merge or serialize overlaps.
-- **Fix shared interfaces first:** put the agreed contract inline in every brief, whatever its length. When pieces build or test against a shared type or interface file, write that file yourself before the first wave and choose `share` (a `branch` worktree does not hold uncommitted files). Keep the files that every piece would touch only to register itself (barrel exports, route tables) for yourself, and wire them after landing (Section 7 step 1). Enter every file you write or keep as a `coordinator` row in the Roster: verifiers and acceptance then treat it as owned, and compaction keeps it. When a contract changes mid-run, give the change to every piece that uses it: through `SendMessage` while the piece runs, otherwise in a follow-up brief (Section 2 continuation).
+- **Fix shared interfaces first:** put the agreed contract inline in every brief, whatever its length. When pieces build or test against a shared type or interface file, write that file yourself after Pre-flight passes and before the first wave, and choose `share` (a `branch` worktree does not hold uncommitted files). Keep the files that every piece would touch only to register itself (barrel exports, route tables) for yourself, and wire them after landing (Section 7 step 1). Enter every file you write or keep as a `coordinator` row in the Roster: verifiers and acceptance then treat it as owned, and compaction keeps it. When a contract changes mid-run, give the change to every piece that uses it: through `SendMessage` while the piece runs, otherwise in a follow-up brief (Section 2 continuation).
 
 Run this read-only **Pre-flight** (raw `git` invariant):
 1. `git rev-parse --is-inside-work-tree`, `git rev-parse --show-toplevel` (`repo_root`), `git rev-parse --verify HEAD` (`base_sha`). Unborn `HEAD` or no git repo: use `share` only, and every git check of owned files in later steps becomes a direct read of those files.
@@ -98,7 +98,7 @@ Keep a compact **Roster** in context (no external files):
 - **Names:** `[a-z0-9-]+` slug by job/slice (`parser`, `auth-slice`, `verifier-api`), never `agent-1`.
 - **States:** `pending` (queued wave) -> `working` -> `verifying` -> `rework(n/3)` (back to `verifying`) -> `accepted` -> `landed` -> `removed` (confirmed deleted, or `share`/`inherit` closed), plus `blocked` and `stopped` (paused with partial work preserved: deleted only when the user rejects the piece).
 - **Rounds:** every attempt is a round: the first run is round 1 and each rework adds one, so the first rework is `rework(2/3)`. At most 3 per piece. Round 3 must use a different approach: the coordinator takes the piece over, or a fresh worker gets the findings and the approaches already tried. A piece whose third round fails becomes `stopped`.
-- **Recovery:** user-decision `blocked` and `stopped` return to `working` only after the user resolves the blocker or approves resuming (resetting `Rounds` to `0/3` when resuming a `stopped` piece); coordinator-resolvable `blocked` within the user's request (split proposal, auto-denied work moved to the coordinator) may resume directly.
+- **Recovery:** user-decision `blocked` and `stopped` return to `working` only after the user resolves the blocker or approves resuming (a resumed `stopped` piece starts again at round 1); coordinator-resolvable `blocked` within the user's request (split proposal, auto-denied work moved to the coordinator) may resume directly.
 
 Use the six `/handoff` fields plus `Report`, inline (holds even if `/handoff` fails to load):
 
@@ -107,7 +107,7 @@ Goal: <observable deliverable for this piece>
 Scope: <owned repo-relative paths (case-insensitive unique), or "<wt>/<rel>" on worktree takeover; what NOT to touch>
 Decisions: <agreed interfaces/contracts, inline>
 Constraints: <user corrections; testing regime + closed test list slice (if any); tailored Worker Rules>
-State: <mode (branch/share/inherit), base_sha, pre-existing dirty list and the other pieces' owned scopes (for share verifiers), what is done/next>
+State: <mode (branch/share/inherit), base_sha, pre-existing dirty list, the owned scopes of the other pieces that have left `pending` and the files the coordinator has written (for share verifiers), what is done/next>
 Done-when: <one checkable line per owned R-item or part: "R2: <input or action> -> <expected result>">
 Report: <exact Section 6 format>
 ```
@@ -118,7 +118,7 @@ Write every brief self-contained: the worker has not seen this conversation or t
 1. **All workers — Safety, Mainline & self-stop:**
    - Confirmations never pass (`AGENTS.md` Safety; overrides `/handoff` prompting). Hand back via `[blocked]` every `AGENTS.md` Safety one-way action, including:
      - `git push`, `reset --hard`, and any local `git commit` (the coordinator commits via `/conventional-commits`);
-     - deleting, wholesale replacing or reverting others' uncommitted edits, untracked files, or files outside VCS;
+     - deleting, wholesale replacing or reverting what the worker did not create: others' uncommitted edits, untracked files, files outside VCS;
      - adding dependencies; external or network calls;
      - writes outside the workspace, except cleaned-up files under the temp base the brief names.
    - Obey every repeated user correction and testing regime. Do **not** call `Agent`/`Task` to spawn nested workers (if splitting is needed, return `[blocked]` with the proposed split). When the same failure comes back twice, switch to a different approach; return `[blocked]` only when no approach is left (`AGENTS.md` Spinning).
@@ -145,11 +145,11 @@ Write every brief self-contained: the worker has not seen this conversation or t
   - *Link/reparse check on every `??` leaf and all parent dirs under `<repo_root>`/`<wt>`* (unquote a double-quoted `status` path and strip a trailing `/` or `\` first; fail closed on any error): on macOS require `[ -e '<p>' ] && [ ! -L '<p>' ]`; on Windows use the active shell's link check in `windows-shells.md §3`.
 - Point verifiers at concrete artifacts, never your summary (expand raw `git` verbatim in verifier brief):
   - **`share` verifier:**
-    - Put Pre-flight's pre-existing dirty/untracked file list and the owned scopes of the other Roster pieces in `State`, so that both are excluded.
+    - Put in `State` what the verifier excludes: Pre-flight's pre-existing dirty/untracked file list, the owned scopes of the other Roster pieces that have left `pending`, and the files of the `coordinator` row that you have already written. A change anywhere else outside the piece's scope (a `pending` piece's scope, a registration file not yet wired) is a finding.
     - Inspect `git -C '<repo_root>' status --porcelain=v1 -uall` first (apply secret guard above), then `git -C '<repo_root>' diff --no-ext-diff --no-textconv HEAD '--' ':(literal)<owned-path>' ...`, and `Read` each guarded in-scope new text file.
     - Run non-emitting checks only when no author is building (emitting floors run in coordinator after authors finish).
   - **`branch` verifier:**
-    - Inspect `git -C '<wt>' rev-parse HEAD` (verify equals `<base_sha>`; else require `merge-base --is-ancestor '<base_sha>' HEAD` and audit `log --oneline '<base_sha>..HEAD'`) and `git -C '<wt>' status --porcelain=v1 -uall` **first** (apply secret guard above).
+    - Inspect `git -C '<wt>' rev-parse HEAD` (verify equals `<base_sha>`; else require `merge-base --is-ancestor '<base_sha>' HEAD` and audit `log --oneline '<base_sha>..HEAD'`) and `git -C '<wt>' status --porcelain=v1 -uall` **first** (apply secret guard above). When `HEAD` is not `<base_sha>`, also list `git -C '<wt>' -c diff.relative=false diff --no-renames --no-color --name-only '<base_sha>'` first and apply the secret guard to those paths: committed files do not show in `status`.
     - Run `git -C '<wt>' diff --no-ext-diff --no-textconv '<base_sha>' '--' '.'` (adding `':(exclude,literal)<secret-path>'` for any secret path), and `Read` explicit `'<wt>/<rel>'` for each guarded in-scope untracked text file (`??`).
     - Search inside `'<wt>'` using `Read('<wt>/<rel>')`, `git -C '<wt>' grep --untracked`, and `git -C '<wt>' ls-files --others --exclude-standard` — never bare `Grep`/`Glob` (searches `<repo_root>`).
     - Run only non-emitting offline-safe checks (e.g. `--noEmit`, zero unignored artifacts or daemons) **inside `'<wt>'`** (active OS reference). Never `git checkout <branch>` in `<repo_root>`.
@@ -159,7 +159,7 @@ Write every brief self-contained: the worker has not seen this conversation or t
 
   They edit nothing, write no tests, add no scope and obey any test prohibition.
 - **Acceptance (coordinator, before `accepted`):**
-  1. Compare the report's `Changed:` with the real `status`/`diff` inside the piece's owned scope (the pre-existing dirty list excluded). An owned file missing from either side goes back to the author. An edit outside the owned scope, the other pieces' scopes and the pre-existing list is a scope breach: it goes back to the author to undo without git. The author edits a changed file back, and deletes a file it created (its own creation, a two-way door).
+  1. Compare the report's `Changed:` with the real `status`/`diff` inside the piece's owned scope (the pre-existing dirty list excluded). An owned file missing from either side goes back to the author. An edit outside the owned scope and outside what the `share` verifier excludes (above) is a scope breach: it goes back to the author to undo without git. The author edits a changed file back, and deletes a file it created (its own creation, a two-way door).
   2. A `[done]` whose `Left:` names an in-scope item is not done: send it back. Mark the R-item not delivered only when the piece's Rounds are spent.
   3. Each owned R-item needs the verifier's evidence line, and you check each line yourself: read the cited `file:line`, or re-run the cited command when it is read-only. A line that does not hold goes back. A substitute hit that replaces requested behaviour goes back; a legitimate use (a test double, an existing pattern) is noted, not sent back.
   4. A `[blocked]`, an env-stall or a `not verified` reason without evidence, or a test-first `Verified:` that lacks an item's red line (a guard, an item the brief marks as not red-green, and an evidenced env-stall aside), goes back as rework (it counts toward Rounds). With evidence, check it yourself before you accept it or take it to the user: read the rule, or re-run the command once the wave's authors have stopped, when it is read-only or the project's own build, test or lint (two-way per `AGENTS.md`; tests only when not prohibited). For any other command, inspect its output and the current state.
@@ -200,7 +200,7 @@ Keep turns short; use the raw `git` invariant throughout. Execute in order:
    - Then wire the registration files of the `coordinator` row, if any (Section 3).
 2. **Verify landed & run seam check:**
    - Confirm expected files via `git -C '<repo_root>' status --short -uall` and `git -C '<repo_root>' diff HEAD --stat` (unignored `?? .claude/worktrees/agent-<id>/` entries are expected before teardown).
-   - Check each coordinator-owned (cross-piece) R-item directly.
+   - Check each coordinator-owned (cross-piece) R-item directly, and re-read each shared file you wrote before the first wave: a change you did not make is a scope breach.
    - Always run the static `AGENTS.md` verification floor. **Only when tests are not prohibited**, also run the narrowest runtime seam check and adjacent + direct-caller existing tests (when exported signatures changed).
 3. **Teardown (`branch` only — eligible `landed` or user-rejected rows only; never delete as a pause):**
    - Run **Sections 2–3** of `${CLAUDE_SKILL_DIR}/references/worktree-runbook.md` (fail-closed link/reparse scan -> single batched Safety confirmation with exact commands & blast radius -> `unlock`/`remove --force`/swarm-only `branch -D`). Never `rm -rf`/`Remove-Item -Recurse`/`rd /s` on a surviving locked worktree directory.

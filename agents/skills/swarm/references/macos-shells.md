@@ -1,6 +1,6 @@
 # macOS Shells & Offline CLI Reference
 
-Read once on **macOS** (`zsh` / `bash`) before briefing. Inject §2's offline flags and §3's hygiene block into each worker brief, and expand `raw git` from `SKILL.md` verbatim.
+Read once on **macOS** (`zsh` / `bash`) before briefing. Inject §2's offline rows for the ecosystems this repository uses and §3's hygiene block into the brief of each worker that runs a shell (`SKILL.md §4` Worker Rule 2), and expand `raw git` from `SKILL.md` verbatim.
 
 ## 1. macOS Raw Git Wrapper & Environment
 

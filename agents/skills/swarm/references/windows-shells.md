@@ -1,6 +1,6 @@
 # Windows Shells & Offline CLI Reference
 
-Read once on **Windows** before briefing. Even when `claude` launches from `cmd.exe`, Claude Code executes shell commands via `Bash` (Git Bash) or `PowerShell` (CMD rules below apply to `cmd /c`, `.cmd`, and `.bat`). If both `PowerShell` and `Bash` are exposed, pick **one** shell for the session (**prefer `Bash`** — UTF-8 native and immune to PS 5.1 CP936), inject only that shell's block below, and forbid workers from calling the other shell tool. Always expand `raw git` from `SKILL.md` verbatim.
+Read once on **Windows** before briefing. Even when `claude` launches from `cmd.exe`, Claude Code executes shell commands via `Bash` (Git Bash) or `PowerShell` (CMD rules below apply to `cmd /c`, `.cmd`, and `.bat`). If both `PowerShell` and `Bash` are exposed, pick **one** shell for the session (**prefer `Bash`** — UTF-8 native and immune to PS 5.1 CP936), inject only that shell's block below, into the brief of each worker that runs a shell (`SKILL.md §4` Worker Rule 2), and forbid workers from calling the other shell tool. Always expand `raw git` from `SKILL.md` verbatim.
 
 ## 1. Windows Raw Git Wrapper & PowerShell 5.1 Encoding
 
