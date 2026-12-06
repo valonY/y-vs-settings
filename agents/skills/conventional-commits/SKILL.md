@@ -47,7 +47,7 @@ Silently apply local rules for **format defaults** only (types, scopes, language
 
 - **Write** (default for uncommitted work): compose and commit changes below.
 - **Draft-only** (draft without committing): run Write Steps 1–3 read-only. Skip unstaging, emit Step 3 blocks for every group, run no mutating `git` command.
-- **Repair** (amend — message-only or with edits — reword, squash, fixup): read `references/repair.md` before touching history. With both unrelated uncommitted work and messy history, run Write first, then offer Repair.
+- **Repair** (amend — message-only or with edits — reword, squash, fixup): read `references/repair.md` before touching history. With both unrelated uncommitted work and messy history, run Write first, then offer Repair; a message-only amend of `HEAD` needs no Write first, because it leaves staged and unstaged changes as they are.
 - **Audit** (read-only branch/log message review): run Audit Mode below.
 
 ## Asking the User
@@ -142,7 +142,7 @@ git -C '<top>' --no-pager -c core.quotepath=false -c diff.noprefix=false -c diff
     - Resolve each dir with `git -C '<top>' --no-pager -c core.quotepath=false rev-parse --git-path <dir>` (always exits `0`; prefix `<top>/` if relative).
     - Test it with `test -d '<path>'` on POSIX/Git Bash; on PowerShell, see `references/staging-and-os.md` Section 1.
     - If active, stop and report. Offer `git rebase --continue` or `--abort`; never a Write-mode `git commit`.
-  - **Other in-progress ops** (`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD` via `rev-parse --verify -q`): do not hunk-split; commit the index as it stands, as one commit for the op.
+  - **Other in-progress ops** (`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD` via `rev-parse --verify -q`): do not hunk-split; commit the index as it stands, as one commit for the op. A cherry-pick or revert whose index holds no change against `HEAD` has nothing to commit: stop and report, and the user chooses between `--skip` and an empty commit.
   - **Clean tree** with no operation in progress: report and stop (or offer Repair if the user asked about the log).
   - **Detached `HEAD`** (`git -C '<top>' --no-pager branch --show-current` empty): warn that commits will be orphaned unless attached to a branch.
 - **Pre-staged changes**:
@@ -204,7 +204,7 @@ After an edit, a regeneration or a regroup, show the changed blocks and ask agai
 
 Run this step for each approved group in order.
 
-- **Already staged** (a kept pre-staged Group 1, the fast path, or the index of an in-progress merge, cherry-pick or revert): skip staging (`git add` would overwrite partial hunks and pull in unstaged edits); go straight to index verification.
+- **Already staged** (a kept pre-staged Group 1, the fast path, or the index of an in-progress merge, cherry-pick or revert): skip staging (`git add` would overwrite partial hunks and pull in unstaged edits); go straight to index verification. A group that mixes staged and unstaged paths (an amend with edits) leaves out of `git add` each path the index already holds as the group needs it (a `git rm` or `git rm --cached` deletion, the `old` side of a staged rename, hunks staged on purpose) and stages only the other paths: `git add` exits 128 on a path that is in neither the working tree nor the index, and stages a `git rm --cached` file again.
 - **Whole files** (including deletions, binaries, symlinks `120000`, and submodules `160000` — a dirty-only submodule ` M` is a `git add` no-op until committed inside the submodule): `git -C '<top>' add '--' ':(literal)<repo-path>' ...`
 - **Partial tracked or untracked text files**, and **out-of-scope pathspec commits**: follow `references/staging-and-os.md` (Sections 2–3 for non-interactive `git apply --cached --recount --whitespace=nowarn`; Section 5 for pathspec commits).
 
