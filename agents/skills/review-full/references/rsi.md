@@ -1,0 +1,44 @@
+# RSI: recording and rounds
+
+Shared by every skill that records its own defects: `gdd`, `review-full`, `conventional-commits`, `swarm`, `skill-patch`. Each one has an RSI section in its `SKILL.md` with its `record` command, its examples and when its rounds run. Below, `<skill>` is that skill's name, as in `--skill <skill>`.
+
+## Recording
+
+Record a defect when the skill itself is at fault, never the repository it works on:
+
+- `conflict`: two of its rules cannot both hold.
+- `no-path`: it gives no way forward, so you stop or invent one.
+- `false-pass`: a rule or script passes a result that is later shown wrong.
+- `false-block`: a rule or script blocks a correct result.
+
+The asset is the file inside the skill that holds the root cause, not where the symptom showed: `SKILL.md`, `references/[<folder>/]<file>.md` or `scripts/<file>.ts`, with no line number. `README.md` is for people and is never a root. A root cause in the shared `references/rsi.md`, `scripts/rsi.ts` or `scripts/usage-ledger.ts` is recorded with `--skill review-full`, which holds them. A user changing their mind, or a rule the user overrides for one run, is not a defect.
+
+Recording is silent: no confirmation, no mention in the reply, except the one line a skill's RSI section asks for when a round is due.
+
+- Run the command in the Bash tool (Git Bash on Windows, the default) exactly as `SKILL.md` writes it: `~` and no `$` in the path, so the allow rule matches. Only in the PowerShell tool: `bun "$HOME/.claude/skills/review-full/scripts/rsi.ts" ...`, with `bun.cmd` in place of `bun` when Bun came from npm and `bun.ps1` is blocked.
+- `bun` only: the allow rules cover no `node` form. No `bun`, a `--session` value still in `${...}` form, or any failure: skip, do not retry, say nothing.
+- `--cause`, `--symptom` and `--note` are one line each, cut at 500 characters. Write them without `"`, `$`, `%` or backticks, which the shell expands or which end the quotes, and do not start one with `/`, which Git Bash may rewrite as a Windows path: name a rule by its words, never by quoting its code or flags (`--no-verify`, `rm -rf`, `push --force` or `reset --hard` in the text trips a deny or ask rule). Write no secret into them.
+- A subagent records nothing: it reports the defect to its parent, which records it.
+
+## Data
+
+`~/.claude/skills/<skill>/.config/rsi/` holds this machine's queue of that skill. It is not part of the repository, and a deployment keeps it.
+
+- `defects-record.jsonl`: the agent's record, one event per line (`open`, `record`, `settle`), written only by `scripts/rsi.ts`. Never edit it by hand.
+- `defects-audits.md`: the same entries for people, rebuilt by the script after every change. Edits to it are overwritten.
+
+A `record` whose kind and asset match an open entry adds a sighting to that entry, with its own cause, so one entry gathers every sighting of one kind in one file. `record` prints `round due` once an open entry holds 2 sightings.
+
+## One round
+
+A round runs only when the user asks for it (`/<skill> rsi`). Commands are for the Bash tool; in the PowerShell tool use the command form given under Recording.
+
+1. Run `bun ~/.claude/skills/review-full/scripts/rsi.ts list --skill <skill>`. It lists open entries with the most sightings first; take the first one and handle each cause its sightings name. Other open entries in the same file go into the same round.
+2. Read the file in the source repository of the skill, at `agents/skills/<skill>/` (the deployed copy is replaced at the next deployment, so a fix there is lost). When the current working tree is not that repository and the user has not named its path, ask for it once. Check that each cause still holds against the current text; settle an entry whose causes no longer hold `rejected` with the reason.
+3. Fix the root cause in that file, not the place where the symptom showed. Prefer deleting or merging a rule over adding one, and change only what the entries need, plus the `README.md` lines that describe the changed rule. A size limit the skill states holds: a fix that would pass it removes or merges text elsewhere in the same round.
+4. Show the change and write it after the user approves. When the user declines it, settle the entry `rejected` with the user's reason.
+5. Settle each entry the written change covers: `bun ~/.claude/skills/review-full/scripts/rsi.ts settle --skill <skill> --id OD-<n> --as fixed --note "<what changed>"`. Never settle `fixed` before the change is written.
+6. Record the round with the skill's own usage-ledger command from its `SKILL.md`, without `--since` and `--estimate`, and with `--event "rsi settled=<OD-n/...|none>"` (the settled ids joined with `/`). A run that only does the round records this line in place of the skill's usual line.
+7. Tell the user that the deployed copy changes at the next deployment, and that a commit goes through `/conventional-commits` when the user asks. When the skill has an `evals/` folder, add that `/skill-patch gate` can measure the written change before it is committed; it spends model quota, so the user decides.
+
+Never change a rule so that a done-condition or a check passes.
