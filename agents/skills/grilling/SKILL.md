@@ -60,4 +60,4 @@ O1: <open item> — <what answers it, or what forces it>
 First step: <the smallest thing to build or check next>
 ```
 
-Where a decision is a behaviour, write it as an observable statement (action or input -> expected result): it can then serve as a requirement or a test-list item. Ask the user to confirm the ledger. Do not act on the plan before that. Write the ledger to a file only when the user asks.
+Where a decision is a behaviour, write it as an observable statement (action or input -> expected result): it can then serve as a requirement or a test-list item, and `/gdd` takes a confirmed ledger as its requirements. Ask the user to confirm the ledger. Do not act on the plan before that. Write the ledger to a file only when the user asks.
