@@ -12,8 +12,9 @@
  * Windows PowerShell 5.1, PowerShell 7). When the `claude` CLI is on PATH it also starts short
  * headless sessions to see whether the ledger command runs without a permission prompt.
  *
- * It writes only inside a new directory under the system temp directory, and removes that
- * directory at the end unless `--keep` is given. The headless sessions use the account's quota;
+ * It writes inside a new directory under the system temp directory, and removes that directory at
+ * the end unless `--keep` is given; its log stays beside that directory, and the `/review-full` run,
+ * like any review, appends its line to the usage ledger. The headless sessions use the account's quota;
  * `--no-claude` skips them. `--review-full` adds one headless `/review-full medium` run, which
  * takes minutes and starts subagents. The full log is saved beside the sandbox; its path is the
  * last line of the output.
@@ -77,7 +78,7 @@ type Verdict = "PASS" | "FAIL" | "WARN" | "SKIP" | "INFO";
 const VERDICTS: Verdict[] = ["PASS", "FAIL", "WARN", "SKIP", "INFO"];
 
 /** Skills this repository deploys to `<config>/skills/`. */
-const SKILLS = ["code-change", "handoff", "conventional-commits", "review-full", "swarm", "grilling", "kpi"];
+const SKILLS = ["code-change", "handoff", "conventional-commits", "review-full", "swarm", "grilling", "kpi", "gdd", "skill-patch"];
 
 /** Deployed path of the usage-ledger script, relative to the config directory. */
 const LEDGER_SCRIPT = "skills/review-full/scripts/usage-ledger.ts";
@@ -99,6 +100,9 @@ const REWORD_FIRST = "fix(lexer): stop at an unterminated string";
 
 /** Names left out when comparing directories. */
 const CLUTTER = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
+
+/** Directory inside a deployed skill for this machine's own data (its RSI queue); the repository has no copy of it. */
+const LOCAL_DATA_DIR = ".config/";
 
 /** File name of a session transcript: `<uuid>.jsonl`. */
 const TRANSCRIPT_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jsonl$/;
@@ -792,7 +796,7 @@ function judgeTree(context: Context, id: string, title: string, sourceDir: strin
   }
   const stale: string[] = [];
   if (extras && existsSync(targetDir)) {
-    for (const name of listFiles(targetDir)) if (!names.includes(name)) stale.push(name);
+    for (const name of listFiles(targetDir)) if (!names.includes(name) && !name.startsWith(LOCAL_DATA_DIR)) stale.push(name);
   }
   if (problems.length > 0) {
     context.report.block("files that differ from the repository", problems.join("\n"), BLOCK_LINES, "error");

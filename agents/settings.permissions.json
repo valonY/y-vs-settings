@@ -10,7 +10,16 @@
       "Bash(node ~/.claude/skills/kpi/scripts/kpi-digest.ts *)",
       "PowerShell(bun \"$HOME/.claude/skills/kpi/scripts/kpi-digest.ts\" *)",
       "PowerShell(bun.cmd \"$HOME/.claude/skills/kpi/scripts/kpi-digest.ts\" *)",
-      "PowerShell(node \"$HOME/.claude/skills/kpi/scripts/kpi-digest.ts\" *)"
+      "PowerShell(node \"$HOME/.claude/skills/kpi/scripts/kpi-digest.ts\" *)",
+      "Bash(bun ~/.claude/skills/gdd/scripts/gdd.ts *)",
+      "PowerShell(bun \"$HOME/.claude/skills/gdd/scripts/gdd.ts\" *)",
+      "PowerShell(bun.cmd \"$HOME/.claude/skills/gdd/scripts/gdd.ts\" *)",
+      "Bash(bun ~/.claude/skills/review-full/scripts/rsi.ts *)",
+      "PowerShell(bun \"$HOME/.claude/skills/review-full/scripts/rsi.ts\" *)",
+      "PowerShell(bun.cmd \"$HOME/.claude/skills/review-full/scripts/rsi.ts\" *)",
+      "Bash(bun ~/.claude/skills/skill-patch/scripts/evals.ts run --plan *)",
+      "PowerShell(bun \"$HOME/.claude/skills/skill-patch/scripts/evals.ts\" run --plan *)",
+      "PowerShell(bun.cmd \"$HOME/.claude/skills/skill-patch/scripts/evals.ts\" run --plan *)"
     ],
     "deny": [
       "Bash(*git*--no-verify*)",
