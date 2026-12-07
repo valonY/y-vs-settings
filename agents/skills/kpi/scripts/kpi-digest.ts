@@ -923,7 +923,7 @@ function render(window: TimeWindow, sessions: Session[], history: GitHistory, si
   }
   lines.push(
     "",
-    `== sessions (Q: what the user asked, ${PROMPT_EARLIER} when the prompt lies before the window or in the session this one continues; A: the text that closed the assistant's turn; runs of ${OWN_COMMAND} are left out)`,
+    `== sessions (Q: what the user asked, ${PROMPT_EARLIER} when the prompt lies before the window or in the session this one continues; A: the text that closed the assistant's turn, after the turn's longest text and " … " when it is only a short note; runs of ${OWN_COMMAND} are left out)`,
   );
   if (sessions.length === 0) lines.push("(none)");
   for (const [index, session] of sessions.entries()) {
