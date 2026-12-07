@@ -49,6 +49,7 @@ Silently apply local rules for **format defaults** only (types, scopes, language
 - **Draft-only** (draft without committing): run Write Steps 1–3 read-only. Skip unstaging, emit Step 3 blocks for every group, run no mutating `git` command.
 - **Repair** (amend — message-only or with edits — reword, squash, fixup): read `references/repair.md` before touching history. With both unrelated uncommitted work and messy history, run Write first, then offer Repair; a message-only amend of `HEAD` needs no Write first, because it leaves staged and unstaged changes as they are.
 - **Audit** (read-only branch/log message review): run Audit Mode below.
+- **RSI** (`rsi` as the only argument): run one round of Self-improvement below.
 
 ## Asking the User
 
@@ -186,7 +187,7 @@ fix(parser): stop on unterminated string
 - lexer looped forever on an unclosed quote at EOF
 ```
 
-Number partial-file hunks in the current `git diff` order. A commit from the same file shifts the numbers, so re-derive them from the current diff before staging each later group; stage the last remaining group of a file whole. In Draft-only mode, stop after the blocks.
+Number partial-file hunks in the current `git diff` order. A commit from the same file shifts the numbers, so re-derive them from the current diff before staging each later group; stage the last remaining group of a file whole. In Draft-only mode, stop after the blocks; only the `round due` line of Self-improvement may follow them.
 
 ### 4. Ask for approval once
 
@@ -195,7 +196,7 @@ Unless the user opted out, **ask** once, right after the blocks and before any m
 - **Commit all** (one group: **Commit it**)
 - **Edit a message** (name the group; use the user's wording verbatim)
 - **Regenerate**
-- **Regroup** (omit during `MERGE_HEAD`/`CHERRY_PICK_HEAD`/`REVERT_HEAD`; never unstage there)
+- **Regroup** (omit during `MERGE_HEAD`/`CHERRY_PICK_HEAD`/`REVERT_HEAD`)
 - **Cancel**
 
 After an edit, a regeneration or a regroup, show the changed blocks and ask again. To regroup entries that are already staged (fast path or a kept Group 1), unstage them first under Step 1's index-loss gate, then return to Step 2.
@@ -268,7 +269,7 @@ bun ~/.claude/skills/review-full/scripts/usage-ledger.ts record --skill conventi
 - Write the path with `~` and no `$` in the Bash tool: Claude Code replaces `$HOME` before it matches the allow rule, so that form always prompts. In the PowerShell tool write `"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"`, since Windows PowerShell passes `~` to a program unexpanded.
 - `--event`: one `<type>/<scope>=<sha7>` per commit created in this run, in order; `<type>=<sha7>` without a scope. It takes letters, digits, spaces and `._:=/-` only, so write the type without `!`. The script cuts it at 200 characters; `commits=<n>` comes first and survives the cut.
 - Several commits of one run share one line.
-- In Windows PowerShell, if Bun was installed via npm and `bun.ps1` is blocked, use `bun.cmd` instead. No `bun`: run the same arguments with `node` 24 or later. Neither, `${CLAUDE_SESSION_ID}` not substituted, a missing script, or a failure: skip or stop the step, do not retry, and say nothing.
+- In Windows PowerShell, if Bun was installed via npm and `bun.ps1` is blocked, use `bun.cmd` instead. No `bun`: run the same arguments with `node` 24 or later. Neither, a `--session` value still in `${...}` form, a missing script, or a failure: skip or stop the step, do not retry, and say nothing.
 - The script appends one line to `~/.claude/usage-ledger.jsonl`. Never write the ledger by hand or estimate its numbers.
 
 ## Audit Mode (Read-Only)
@@ -290,3 +291,13 @@ Use when reviewing or linting branch commit messages without rewriting:
    - `FAIL` for strict CC 1.0.0 or project `commitlint` violations; `WARN` for stricter house policy (e.g. a `!`-only breaking change, valid under CC 1.0.0 Rule 13, or a >72-char header within the default `commitlint` 100-char cap).
    - Pass standard `Revert "..."` commits when the body names the reverted SHA and the reason (unless project `commitlint` sets `defaultIgnores: false`). Flag `fixup!`/`squash!`/`amend!` for cleanup before merge.
 4. Report `PASS`, `WARN` or `FAIL` per commit with violations and suggested rewrites. Run no mutating `git` command; offer Repair only if violations exist.
+
+## Self-improvement (RSI)
+
+In any mode, when this skill itself is at fault, record it silently, with the shell rules and failure handling of Step 7, `bun` only: two of its rules cannot both hold (`conflict`); it gives no path, so you stop or invent one (`no-path`: a recipe that fails on a supported shell or OS); a rule passes a result later shown wrong (`false-pass`: a message `commitlint` or a hook rejects, an index that held more than the group) or blocks a correct one (`false-block`). Problems of the repository being committed are not defects of this skill.
+
+```text
+bun ~/.claude/skills/review-full/scripts/rsi.ts record --skill conventional-commits --kind <kind> --asset <SKILL.md|references/<f>.md> --cause "<why this file lets it through>" --symptom "<what happened>" --session "${CLAUDE_SESSION_ID}"
+```
+
+Before recording, read the Recording section of `~/.claude/skills/review-full/references/rsi.md`: it names the skill and the file that hold a root cause, and how to write the texts. When `record` printed `round due`, end the reply with one line in the reply language naming `OD-<n>` and `/<skill> rsi`, `<skill>` being that record's `--skill`. A round runs only when the user asks for it: follow that page. A commit run never starts one by itself, so no skill edit lands in the user's tree beside their commit.

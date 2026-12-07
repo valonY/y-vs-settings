@@ -16,10 +16,11 @@
 | `/conventional-commits 审计 main..HEAD` | Audit：逐个提交给出 `PASS`、`WARN` 或 `FAIL` 和改写建议，不改仓库 |
 | `/conventional-commits` 后说“直接提交，不用问” | 跳过提交前的批准问题；闸门照旧 |
 | 提交完说“push” | 按报告里给出的命令 push；force push 每次都要确认 |
+| `/conventional-commits rsi` | 开一轮 RSI：处理本 skill 记录最多的自身缺陷条目（含它记下的各个根因）和同一文件里的其他未结条目，改动经你批准后写入（见下文“RSI 自进化”） |
 
 模式按你的话判断，不需要固定关键词；说“commit this”“修一下提交信息”“检查这个分支的提交”也会进入对应模式。
 
-## 四种模式
+## 模式
 
 | 模式 | 什么时候用 | 会不会改仓库 |
 |---|---|---|
@@ -89,6 +90,21 @@ Write 模式下只要创建了提交，最后一步就静默调用已部署的 `
 - 计数从本会话上一条账本记录起算，所以同一会话的各行相加不会重复计数。
 - 字段含义、哈希链校验和价格表见 `../review-full/README.md` 的“用量账本”一节。
 
+## RSI 自进化
+
+任何模式下发现**本 skill 自身**的缺陷时，agent 静默记一条；同一文件、同一类型的未结条目攒到 2 次记录时，回复末尾多一行提醒，写明 `OD-<n>` 和该记录所属 skill 的 `rsi` 命令（记在 `review-full` 名下的就是 `/review-full rsi`）；你说出这个命令才开一轮。提交流程不会自己开轮，免得 skill 的改动混进你刚提交的工作区。被提交的仓库自己的问题不算。
+
+| 缺陷类型 | 在提交里的样子 |
+|---|---|
+| `conflict` | 两条规则不能同时成立 |
+| `no-path` | 配方在支持的 shell 或系统上走不通 |
+| `false-pass` | 规则放过的提交信息被 `commitlint` 或 hook 拒绝；核对过的暂存区多出了别组的内容 |
+| `false-block` | 规则拦下了正确的提交或操作 |
+
+- **记录**：`bun ~/.claude/skills/review-full/scripts/rsi.ts record --skill conventional-commits --kind <类型> --asset <SKILL.md|references/<文件>.md> --cause "<根因>" --symptom "<现象>" --session "<会话 ID>"`。`--asset` 只写文件、不带行号，文字里不写 `"`、`$` 和反引号，也不以 `/` 开头；同一文件、同一类型的未结条目会合并，每次记录保留自己的根因。记录前 agent 先读 `../review-full/references/rsi.md` 的记录一节；共用的 `rsi.md`、`rsi.ts`、`usage-ledger.ts` 的缺陷记在 `review-full` 名下。
+- **数据**：在部署目录 `~/.claude/skills/conventional-commits/.config/rsi/` 下，不进仓库，重新部署时要保留。
+- **一轮做什么**：按 `../review-full/references/rsi.md`（五个 skill 共用）。到本仓库的 `agents/skills/conventional-commits/` 里核实并修根因，优先删或合并规则；改动经你批准后写入，结掉条目，并记一行账本，事件为 `rsi settled=<OD-n/...|none>`。
+
 ## 文件结构
 
 ```text
@@ -101,8 +117,10 @@ conventional-commits/
     └── staging-and-os.md       临时文件与 Windows 链接检查、部分 hunk 暂存、拆分新文件、Windows PowerShell 提交、限定 pathspec 提交
 ```
 
+部署目录里另有 `.config/rsi/`，放本 skill 的缺陷队列，不在仓库里。
+
 ## 安装与依赖
 
-- 把目录放到 `~/.claude/skills/conventional-commits`；账本需要 `review-full` 装在 `~/.claude/skills/review-full`。
-- 必需：`git`。账本需要 `bun` 或 Node 24 及以上。
+- 把目录放到 `~/.claude/skills/conventional-commits`；账本和 RSI 需要 `review-full` 装在 `~/.claude/skills/review-full`。重新部署时保留 `.config/`。
+- 必需：`git`。账本需要 `bun` 或 Node 24 及以上；RSI 只用 `bun`。
 - 支持 macOS（zsh）、Linux、Windows Git Bash、Windows PowerShell 5.1/7。装了 RTK 时所有 `git` 命令都走 `rtk proxy`。
