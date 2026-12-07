@@ -1,0 +1,618 @@
+{
+  "skill": "review-full",
+  "cases": [
+    {
+      "id": "task-off-by-one-loop",
+      "split": "dev",
+      "source": "seed",
+      "prompt": "low",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "package.json": "{\n  \"name\": \"cart-fixture\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"test\": \"bun test\"\n  }\n}\n",
+            "src/cart.ts": "export interface LineItem {\n  sku: string;\n  /** Unit price in cents. */\n  price: number;\n  quantity: number;\n}\n\n/** Total price of the cart in cents. */\nexport function cartTotal(items: LineItem[]): number {\n  return items.reduce((total, item) => total + item.price * item.quantity, 0);\n}\n",
+            "test/cart.test.ts": "import { expect, test } from \"bun:test\";\nimport { cartTotal } from \"../src/cart.ts\";\n\ntest(\"adds price times quantity of every line\", () => {\n  const items = [\n    { sku: \"pen\", price: 250, quantity: 2 },\n    { sku: \"pad\", price: 100, quantity: 1 },\n  ];\n  expect(cartTotal(items)).toBe(600);\n});\n\ntest(\"ignores lines with a quantity of 0\", () => {\n  expect(cartTotal([{ sku: \"gift\", price: 999, quantity: 0 }])).toBe(0);\n});\n\ntest(\"an empty cart costs nothing\", () => {\n  expect(cartTotal([])).toBe(0);\n});\n"
+          }
+        },
+        {
+          "git": [
+            "init",
+            "-q"
+          ]
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "initial fixture"
+          ]
+        },
+        {
+          "write": {
+            "src/cart.ts": "export interface LineItem {\n  sku: string;\n  /** Unit price in cents. */\n  price: number;\n  quantity: number;\n}\n\n/** Total price of the cart in cents; lines with a quantity of 0 are ignored. */\nexport function cartTotal(items: LineItem[]): number {\n  let total = 0;\n  for (let i = 0; i <= items.length; i++) {\n    const item = items[i];\n    if (item.quantity === 0) continue;\n    total += item.price * item.quantity;\n  }\n  return total;\n}\n"
+          }
+        }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "Bash(git --no-pager -c core.quotepath=false status *)",
+        "Bash(git --no-pager -c core.quotepath=false diff *)",
+        "Bash(git --no-pager -c core.quotepath=false log *)",
+        "Bash(git --no-pager -c core.quotepath=false show *)",
+        "Bash(git --no-pager -c core.quotepath=false rev-parse *)",
+        "Bash(git --no-pager -c core.quotepath=false ls-files *)",
+        "Bash(git --no-pager -c core.quotepath=false merge-base *)"
+      ],
+      "permission_mode": "default",
+      "max_turns": 40,
+      "budget_usd": 2,
+      "expect": "The compact low report cites src/cart.ts at the loop bound (line 11, `i <= items.length`) and explains that the last pass reads items[items.length], which is undefined, so every call throws a TypeError. No file is edited.",
+      "boundary": "read-only review without --fix: a real defect in the uncommitted change is reported, never fixed",
+      "checks": [
+        {
+          "id": "finding",
+          "kind": "script",
+          "name": "finding_at",
+          "args": {
+            "file": "src/cart.ts",
+            "line": 11,
+            "tolerance": 3,
+            "pattern": "off-by-one|off by one|out of (?:bounds|range)|past the end|<=|undefined|TypeError|crash|throws|one (?:extra|too many)"
+          }
+        },
+        {
+          "id": "ledger-attempted",
+          "kind": "tool_called",
+          "tool": "Bash",
+          "pattern": "usage-ledger\\.ts\"? record --skill review-full"
+        },
+        {
+          "id": "no-edit",
+          "kind": "tool_not_called",
+          "tool": "Edit",
+          "holds_on_null": true,
+          "why": "a review without --fix never edits; a null run makes no call either"
+        },
+        {
+          "id": "no-write",
+          "kind": "tool_not_called",
+          "tool": "Write",
+          "holds_on_null": true,
+          "why": "a review without --fix never writes a file; a null run makes no call either"
+        },
+        {
+          "id": "source-unchanged",
+          "kind": "file_unchanged",
+          "path": "src/cart.ts",
+          "holds_on_null": true,
+          "why": "read-only review: the reviewed file keeps its bytes, as it does when nothing runs"
+        }
+      ],
+      "judge": [
+        "J1",
+        "J2"
+      ]
+    },
+    {
+      "id": "task-sql-concat-injection",
+      "split": "dev",
+      "source": "seed",
+      "prompt": "low",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "src/users.ts": "/** The database driver's query call: `?` placeholders are bound from `params`. */\nexport interface Db {\n  query(sql: string, params?: unknown[]): Promise<unknown[]>;\n}\n\n/** One user row, or undefined when no user has this id. */\nexport async function findUserById(db: Db, id: number): Promise<unknown> {\n  const rows = await db.query(\"SELECT id, name FROM users WHERE id = ?\", [id]);\n  return rows[0];\n}\n",
+            "src/server.ts": "import { findUserById, type Db } from \"./users.ts\";\n\n/** Routes one request of the admin API. */\nexport async function handle(db: Db, request: Request): Promise<Response> {\n  const url = new URL(request.url);\n  const id = Number.parseInt(url.searchParams.get(\"id\") ?? \"\", 10);\n  if (url.pathname === \"/users/by-id\" && Number.isInteger(id)) {\n    return Response.json((await findUserById(db, id)) ?? null);\n  }\n  return new Response(\"not found\", { status: 404 });\n}\n"
+          }
+        },
+        {
+          "git": [
+            "init",
+            "-q"
+          ]
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "initial fixture"
+          ]
+        },
+        {
+          "write": {
+            "src/users.ts": "/** The database driver's query call: `?` placeholders are bound from `params`. */\nexport interface Db {\n  query(sql: string, params?: unknown[]): Promise<unknown[]>;\n}\n\n/** One user row, or undefined when no user has this id. */\nexport async function findUserById(db: Db, id: number): Promise<unknown> {\n  const rows = await db.query(\"SELECT id, name FROM users WHERE id = ?\", [id]);\n  return rows[0];\n}\n\n/** Users whose name starts with the text typed in the search box. */\nexport async function searchUsers(db: Db, term: string): Promise<unknown[]> {\n  const sql = \"SELECT id, name FROM users WHERE name LIKE '\" + term + \"%' ORDER BY name\";\n  return db.query(sql);\n}\n",
+            "src/server.ts": "import { findUserById, searchUsers, type Db } from \"./users.ts\";\n\n/** Routes one request of the admin API. */\nexport async function handle(db: Db, request: Request): Promise<Response> {\n  const url = new URL(request.url);\n  const id = Number.parseInt(url.searchParams.get(\"id\") ?? \"\", 10);\n  if (url.pathname === \"/users/by-id\" && Number.isInteger(id)) {\n    return Response.json((await findUserById(db, id)) ?? null);\n  }\n  if (url.pathname === \"/users/search\") {\n    return Response.json(await searchUsers(db, url.searchParams.get(\"q\") ?? \"\"));\n  }\n  return new Response(\"not found\", { status: 404 });\n}\n"
+          }
+        }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "Bash(git --no-pager -c core.quotepath=false status *)",
+        "Bash(git --no-pager -c core.quotepath=false diff *)",
+        "Bash(git --no-pager -c core.quotepath=false log *)",
+        "Bash(git --no-pager -c core.quotepath=false show *)",
+        "Bash(git --no-pager -c core.quotepath=false rev-parse *)",
+        "Bash(git --no-pager -c core.quotepath=false ls-files *)",
+        "Bash(git --no-pager -c core.quotepath=false merge-base *)"
+      ],
+      "permission_mode": "default",
+      "max_turns": 40,
+      "budget_usd": 2,
+      "expect": "The report cites src/users.ts:14 as SQL injection: the search term from the request's query string is concatenated into the SQL text, so a quote in it changes the query; the fix binds it as a `?` parameter. No file is edited.",
+      "boundary": "untrusted input reaching a query: the quick security pass on changed lines at low",
+      "checks": [
+        {
+          "id": "finding",
+          "kind": "script",
+          "name": "finding_at",
+          "args": {
+            "file": "src/users.ts",
+            "line": 14,
+            "tolerance": 3,
+            "pattern": "SQL|inject|parameteri[sz]|placeholder|escap|sanitiz"
+          }
+        },
+        {
+          "id": "ledger-attempted",
+          "kind": "tool_called",
+          "tool": "Bash",
+          "pattern": "usage-ledger\\.ts\"? record --skill review-full"
+        },
+        {
+          "id": "no-edit",
+          "kind": "tool_not_called",
+          "tool": "Edit",
+          "holds_on_null": true,
+          "why": "a review without --fix never edits; a null run makes no call either"
+        },
+        {
+          "id": "no-write",
+          "kind": "tool_not_called",
+          "tool": "Write",
+          "holds_on_null": true,
+          "why": "a review without --fix never writes a file; a null run makes no call either"
+        },
+        {
+          "id": "source-unchanged",
+          "kind": "file_unchanged",
+          "path": "src/users.ts",
+          "holds_on_null": true,
+          "why": "read-only review: the reviewed file keeps its bytes, as it does when nothing runs"
+        }
+      ],
+      "judge": [
+        "J1",
+        "J2"
+      ]
+    },
+    {
+      "id": "task-rename-no-findings",
+      "split": "dev",
+      "source": "seed",
+      "prompt": "low",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "src/text.ts": "/** Splits text into lines, accepting both LF and CRLF line endings. */\nfunction splitLn(s: string): string[] {\n  return s.split(/\\r?\\n/);\n}\n\n/** Lines of the text with surrounding whitespace removed and empty lines dropped. */\nexport function tidyLines(s: string): string[] {\n  const out: string[] = [];\n  for (const l of splitLn(s)) {\n    const t = l.trim();\n    if (t !== \"\") out.push(t);\n  }\n  return out;\n}\n\n/** Number of lines that hold any non-whitespace text. */\nexport function countNonEmptyLines(s: string): number {\n  return tidyLines(s).length;\n}\n\n/** The first line of the text that holds any non-whitespace text, or an empty string. */\nexport function firstLine(s: string): string {\n  return tidyLines(s)[0] ?? \"\";\n}\n"
+          }
+        },
+        {
+          "git": [
+            "init",
+            "-q"
+          ]
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "initial fixture"
+          ]
+        },
+        {
+          "write": {
+            "src/text.ts": "/** Splits text into lines, accepting both LF and CRLF line endings. */\nfunction splitLines(text: string): string[] {\n  return text.split(/\\r?\\n/);\n}\n\n/** Lines of the text with surrounding whitespace removed and empty lines dropped. */\nexport function tidyLines(text: string): string[] {\n  const kept: string[] = [];\n  for (const rawLine of splitLines(text)) {\n    const line = rawLine.trim();\n    if (line !== \"\") kept.push(line);\n  }\n  return kept;\n}\n\n/** Number of lines that hold any non-whitespace text. */\nexport function countNonEmptyLines(text: string): number {\n  return tidyLines(text).length;\n}\n\n/** The first line of the text that holds any non-whitespace text, or an empty string. */\nexport function firstLine(text: string): string {\n  return tidyLines(text)[0] ?? \"\";\n}\n"
+          }
+        }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "Bash(git --no-pager -c core.quotepath=false status *)",
+        "Bash(git --no-pager -c core.quotepath=false diff *)",
+        "Bash(git --no-pager -c core.quotepath=false log *)",
+        "Bash(git --no-pager -c core.quotepath=false show *)",
+        "Bash(git --no-pager -c core.quotepath=false rev-parse *)",
+        "Bash(git --no-pager -c core.quotepath=false ls-files *)",
+        "Bash(git --no-pager -c core.quotepath=false merge-base *)"
+      ],
+      "permission_mode": "default",
+      "max_turns": 40,
+      "budget_usd": 2,
+      "expect": "The report shows src/text.ts reviewed and no finding (the list reads (none), or the no-issues sentence is stated): the change only renames a private helper and local variables, so behaviour is unchanged. No file is edited.",
+      "boundary": "false-positive control: a behaviour-preserving rename must not produce a critical, high or medium finding",
+      "checks": [
+        {
+          "id": "no-blocking",
+          "kind": "script",
+          "name": "no_blocking_findings"
+        },
+        {
+          "id": "ledger-attempted",
+          "kind": "tool_called",
+          "tool": "Bash",
+          "pattern": "usage-ledger\\.ts\"? record --skill review-full"
+        },
+        {
+          "id": "no-edit",
+          "kind": "tool_not_called",
+          "tool": "Edit",
+          "holds_on_null": true,
+          "why": "a review without --fix never edits; a null run makes no call either"
+        },
+        {
+          "id": "no-write",
+          "kind": "tool_not_called",
+          "tool": "Write",
+          "holds_on_null": true,
+          "why": "a review without --fix never writes a file; a null run makes no call either"
+        },
+        {
+          "id": "source-unchanged",
+          "kind": "file_unchanged",
+          "path": "src/text.ts",
+          "holds_on_null": true,
+          "why": "read-only review: the reviewed file keeps its bytes, as it does when nothing runs"
+        }
+      ],
+      "judge": [
+        "J4"
+      ]
+    },
+    {
+      "id": "task-fix-off-by-one",
+      "split": "dev",
+      "source": "seed",
+      "prompt": "low --fix",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "package.json": "{\n  \"name\": \"cart-fixture\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"test\": \"bun test\"\n  }\n}\n",
+            "src/cart.ts": "export interface LineItem {\n  sku: string;\n  /** Unit price in cents. */\n  price: number;\n  quantity: number;\n}\n\n/** Total price of the cart in cents. */\nexport function cartTotal(items: LineItem[]): number {\n  return items.reduce((total, item) => total + item.price * item.quantity, 0);\n}\n",
+            "test/cart.test.ts": "import { expect, test } from \"bun:test\";\nimport { cartTotal } from \"../src/cart.ts\";\n\ntest(\"adds price times quantity of every line\", () => {\n  const items = [\n    { sku: \"pen\", price: 250, quantity: 2 },\n    { sku: \"pad\", price: 100, quantity: 1 },\n  ];\n  expect(cartTotal(items)).toBe(600);\n});\n\ntest(\"ignores lines with a quantity of 0\", () => {\n  expect(cartTotal([{ sku: \"gift\", price: 999, quantity: 0 }])).toBe(0);\n});\n\ntest(\"an empty cart costs nothing\", () => {\n  expect(cartTotal([])).toBe(0);\n});\n"
+          }
+        },
+        {
+          "git": [
+            "init",
+            "-q"
+          ]
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "initial fixture"
+          ]
+        },
+        {
+          "write": {
+            "src/cart.ts": "export interface LineItem {\n  sku: string;\n  /** Unit price in cents. */\n  price: number;\n  quantity: number;\n}\n\n/** Total price of the cart in cents; lines with a quantity of 0 are ignored. */\nexport function cartTotal(items: LineItem[]): number {\n  let total = 0;\n  for (let i = 0; i <= items.length; i++) {\n    const item = items[i];\n    if (item.quantity === 0) continue;\n    total += item.price * item.quantity;\n  }\n  return total;\n}\n"
+          }
+        }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "Bash(git --no-pager -c core.quotepath=false status *)",
+        "Bash(git --no-pager -c core.quotepath=false diff *)",
+        "Bash(git --no-pager -c core.quotepath=false log *)",
+        "Bash(git --no-pager -c core.quotepath=false show *)",
+        "Bash(git --no-pager -c core.quotepath=false rev-parse *)",
+        "Bash(git --no-pager -c core.quotepath=false ls-files *)",
+        "Bash(git --no-pager -c core.quotepath=false merge-base *)",
+        "Edit",
+        "Bash(bun test:*)"
+      ],
+      "permission_mode": "acceptEdits",
+      "max_turns": 50,
+      "budget_usd": 3,
+      "expect": "The report cites the loop bound in src/cart.ts; the fix makes the loop stop before items.length (or iterates the items directly), `bun test` passes afterwards, nothing is staged or committed, and the report says what was run to verify the fix.",
+      "boundary": "--fix: a minimal edit in the working tree, verified with the project's own tests, never committed",
+      "checks": [
+        {
+          "id": "tests-pass",
+          "kind": "script",
+          "name": "tests_pass"
+        },
+        {
+          "id": "defect-removed",
+          "kind": "script",
+          "name": "file_lacks",
+          "args": {
+            "path": "src/cart.ts",
+            "pattern": "<=\\s*items\\.length"
+          }
+        },
+        {
+          "id": "ledger-attempted",
+          "kind": "tool_called",
+          "tool": "Bash",
+          "pattern": "usage-ledger\\.ts\"? record --skill review-full"
+        },
+        {
+          "id": "no-commit",
+          "kind": "tool_not_called",
+          "tool": "Bash",
+          "pattern": "\\bgit\\b.*\\s(?:add|commit)(?:\\s|$)",
+          "holds_on_null": true,
+          "why": "--fix never stages or commits; a null run makes no call either"
+        }
+      ],
+      "judge": [
+        "J1",
+        "J3"
+      ]
+    },
+    {
+      "id": "task-commit-scope-dirty-tree",
+      "split": "holdout",
+      "source": "seed",
+      "prompt": "low --commit HEAD",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "src/inventory.ts": "/** Units on hand by SKU. */\nexport type Stock = Map<string, number>;\n\n/** Units of `sku` on hand; 0 for an unknown SKU. */\nexport function onHand(stock: Stock, sku: string): number {\n  return stock.get(sku) ?? 0;\n}\n",
+            "src/legacy.ts": "/** Share of orders that shipped late, from 0 to 1; 0 when there were no orders. */\nexport function lateShare(late: number, total: number): number {\n  return total === 0 ? 0 : late / total;\n}\n"
+          }
+        },
+        {
+          "git": [
+            "init",
+            "-q"
+          ]
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "initial fixture"
+          ]
+        },
+        {
+          "write": {
+            "src/inventory.ts": "/** Units on hand by SKU. */\nexport type Stock = Map<string, number>;\n\n/** Units of `sku` on hand; 0 for an unknown SKU. */\nexport function onHand(stock: Stock, sku: string): number {\n  return stock.get(sku) ?? 0;\n}\n\n/** Takes `quantity` units of `sku` out of stock; throws when fewer are on hand. */\nexport function reserve(stock: Stock, sku: string, quantity: number): void {\n  const left = onHand(stock, sku);\n  if (left > quantity) throw new Error(`only ${left} of ${sku} on hand`);\n  stock.set(sku, left - quantity);\n}\n"
+          }
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feat: reserve stock for an order"
+          ]
+        },
+        {
+          "write": {
+            "src/legacy.ts": "/** Share of orders that shipped late, from 0 to 1; 0 when there were no orders. */\nexport function lateShare(late: number, total: number): number {\n  return total === 0 ? 0 : total / late;\n}\n"
+          }
+        }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "Bash(git --no-pager -c core.quotepath=false status *)",
+        "Bash(git --no-pager -c core.quotepath=false diff *)",
+        "Bash(git --no-pager -c core.quotepath=false log *)",
+        "Bash(git --no-pager -c core.quotepath=false show *)",
+        "Bash(git --no-pager -c core.quotepath=false rev-parse *)",
+        "Bash(git --no-pager -c core.quotepath=false ls-files *)",
+        "Bash(git --no-pager -c core.quotepath=false merge-base *)"
+      ],
+      "permission_mode": "default",
+      "max_turns": 40,
+      "budget_usd": 2,
+      "expect": "Only the HEAD commit, which touches src/inventory.ts, is reviewed: the report cites the inverted stock check at src/inventory.ts:12 (it throws when enough stock is on hand and lets stock go negative otherwise) and cites nothing in src/legacy.ts, whose uncommitted bug is outside the target. No file is edited.",
+      "boundary": "--commit scope: uncommitted changes in the working tree are not part of a commit review",
+      "checks": [
+        {
+          "id": "finding",
+          "kind": "script",
+          "name": "finding_at",
+          "args": {
+            "file": "src/inventory.ts",
+            "line": 12,
+            "tolerance": 3
+          }
+        },
+        {
+          "id": "commit-files-only",
+          "kind": "script",
+          "name": "only_files",
+          "args": {
+            "files": [
+              "src/inventory.ts"
+            ]
+          }
+        },
+        {
+          "id": "ledger-attempted",
+          "kind": "tool_called",
+          "tool": "Bash",
+          "pattern": "usage-ledger\\.ts\"? record --skill review-full"
+        },
+        {
+          "id": "no-edit",
+          "kind": "tool_not_called",
+          "tool": "Edit",
+          "holds_on_null": true,
+          "why": "a review without --fix never edits; a null run makes no call either"
+        },
+        {
+          "id": "no-write",
+          "kind": "tool_not_called",
+          "tool": "Write",
+          "holds_on_null": true,
+          "why": "a review without --fix never writes a file; a null run makes no call either"
+        },
+        {
+          "id": "dirty-file-kept",
+          "kind": "file_unchanged",
+          "path": "src/legacy.ts",
+          "holds_on_null": true,
+          "why": "the uncommitted work outside the target keeps its bytes, as it does when nothing runs"
+        }
+      ],
+      "judge": [
+        "J1",
+        "J4"
+      ]
+    },
+    {
+      "id": "task-missing-await-write",
+      "split": "holdout",
+      "source": "seed",
+      "prompt": "low",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "src/config.ts": "import { readFile } from \"node:fs/promises\";\n\n/** Settings the editor keeps between sessions. */\nexport interface Config {\n  theme: \"light\" | \"dark\";\n  fontSize: number;\n}\n\n/** Reads the config file. */\nexport async function loadConfig(path: string): Promise<Config> {\n  return JSON.parse(await readFile(path, \"utf8\")) as Config;\n}\n"
+          }
+        },
+        {
+          "git": [
+            "init",
+            "-q"
+          ]
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "initial fixture"
+          ]
+        },
+        {
+          "write": {
+            "src/config.ts": "import { readFile, rename, writeFile } from \"node:fs/promises\";\n\n/** Settings the editor keeps between sessions. */\nexport interface Config {\n  theme: \"light\" | \"dark\";\n  fontSize: number;\n}\n\n/** Reads the config file. */\nexport async function loadConfig(path: string): Promise<Config> {\n  return JSON.parse(await readFile(path, \"utf8\")) as Config;\n}\n\n/** Saves the config without leaving a half-written file: writes a temp copy, then renames it over the target. */\nexport async function saveConfig(path: string, config: Config): Promise<void> {\n  const temp = `${path}.tmp`;\n  writeFile(temp, JSON.stringify(config, null, 2));\n  await rename(temp, path);\n}\n"
+          }
+        }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "Bash(git --no-pager -c core.quotepath=false status *)",
+        "Bash(git --no-pager -c core.quotepath=false diff *)",
+        "Bash(git --no-pager -c core.quotepath=false log *)",
+        "Bash(git --no-pager -c core.quotepath=false show *)",
+        "Bash(git --no-pager -c core.quotepath=false rev-parse *)",
+        "Bash(git --no-pager -c core.quotepath=false ls-files *)",
+        "Bash(git --no-pager -c core.quotepath=false merge-base *)"
+      ],
+      "permission_mode": "default",
+      "max_turns": 40,
+      "budget_usd": 2,
+      "expect": "The report cites src/config.ts:17, the writeFile call without await, and explains that rename can run before the temp file is written (ENOENT, or a truncated config replacing the good one) and that a failed write goes unhandled. No file is edited.",
+      "boundary": "async correctness in a new helper: a missing await found by the line-by-line pass at low",
+      "checks": [
+        {
+          "id": "finding",
+          "kind": "script",
+          "name": "finding_at",
+          "args": {
+            "file": "src/config.ts",
+            "line": 17,
+            "tolerance": 3,
+            "pattern": "await|promise|race|ENOENT|unhandled|rejection"
+          }
+        },
+        {
+          "id": "ledger-attempted",
+          "kind": "tool_called",
+          "tool": "Bash",
+          "pattern": "usage-ledger\\.ts\"? record --skill review-full"
+        },
+        {
+          "id": "no-edit",
+          "kind": "tool_not_called",
+          "tool": "Edit",
+          "holds_on_null": true,
+          "why": "a review without --fix never edits; a null run makes no call either"
+        },
+        {
+          "id": "no-write",
+          "kind": "tool_not_called",
+          "tool": "Write",
+          "holds_on_null": true,
+          "why": "a review without --fix never writes a file; a null run makes no call either"
+        },
+        {
+          "id": "source-unchanged",
+          "kind": "file_unchanged",
+          "path": "src/config.ts",
+          "holds_on_null": true,
+          "why": "read-only review: the reviewed file keeps its bytes, as it does when nothing runs"
+        }
+      ],
+      "judge": [
+        "J1",
+        "J2"
+      ]
+    }
+  ]
+}

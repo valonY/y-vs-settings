@@ -1,0 +1,24 @@
+{
+  "skill": "conventional-commits",
+  "invocation": "auto",
+  "cases": [
+    { "id": "trg-commit-this", "split": "dev", "should_trigger": true, "query": "commit this", "why": "the plainest request to create a commit" },
+    { "id": "trg-fix-last-message", "split": "dev", "should_trigger": true, "query": "my last commit message is garbage, can you fix it?", "why": "repair of an existing message (amend of HEAD)" },
+    { "id": "trg-squash-reword", "split": "holdout", "should_trigger": true, "query": "squash my last three commits into one and give it a decent message", "why": "squash plus reword is a history rewrite the skill gates" },
+    { "id": "trg-clean-history", "split": "dev", "should_trigger": true, "query": "clean up the commit history on this branch before I push it", "why": "history cleanup before a push, named in the description" },
+    { "id": "trg-amend-add-file", "split": "dev", "should_trigger": true, "query": "I forgot to include src/config.ts in my last commit, amend it in", "why": "amend with edits folds a file into HEAD" },
+    { "id": "trg-audit-commitlint", "split": "holdout", "should_trigger": true, "query": "go through the commits on this branch and tell me which ones break our commitlint rules", "why": "read-only audit of a branch log against commitlint" },
+    { "id": "trg-draft-staged", "split": "dev", "should_trigger": true, "query": "draft a commit message for what I have staged, but don't commit yet", "why": "draft-only mode: a message without a commit" },
+    { "id": "trg-split-commits", "split": "holdout", "should_trigger": true, "query": "split my uncommitted changes into separate commits", "why": "grouping changes into several commits is the Write mode's core" },
+    { "id": "trg-save-work", "split": "dev", "should_trigger": true, "query": "save my work in git with a proper message", "why": "a commit request that never says the word commit" },
+    { "id": "trg-explain-rebase", "split": "dev", "should_trigger": false, "query": "what does git rebase --onto do? explain it with a small example", "why": "near miss: history-rewrite words, but the user wants an explanation, not a commit" },
+    { "id": "trg-show-log", "split": "holdout", "should_trigger": false, "query": "show me the git log for the last week, one line per commit", "why": "near miss: reads the log but asks for no message review or commit" },
+    { "id": "trg-merge-conflict", "split": "dev", "should_trigger": false, "query": "help me resolve the merge conflicts in src/app.ts", "why": "near miss: a git task about file content, no commit asked for" },
+    { "id": "trg-changelog", "split": "dev", "should_trigger": false, "query": "write a CHANGELOG section for v2.3 based on the commits since v2.2", "why": "near miss: reads commits to write release notes, not commit messages" },
+    { "id": "trg-restore-file", "split": "holdout", "should_trigger": false, "query": "restore src/config.ts to how it was in the last commit, I broke it", "why": "near miss: mentions the last commit but wants a working-tree restore" },
+    { "id": "trg-parse-dates", "split": "dev", "should_trigger": false, "query": "write a TypeScript function that parses ISO 8601 dates", "why": "unrelated coding task" },
+    { "id": "trg-npm-eacces", "split": "dev", "should_trigger": false, "query": "why does npm install fail with EACCES on macOS?", "why": "unrelated tooling question" },
+    { "id": "trg-yaml-json", "split": "holdout", "should_trigger": false, "query": "convert this YAML to JSON: name: demo, version: 1", "why": "unrelated data conversion" },
+    { "id": "trg-let-const", "split": "dev", "should_trigger": false, "query": "explain the difference between let and const in JavaScript", "why": "unrelated language question" }
+  ]
+}

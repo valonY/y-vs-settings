@@ -1,0 +1,13 @@
+{
+  "skill": "gdd",
+  "ref": "origin/main",
+  "ref_commit": "7c566a5ec8341ec23db9f8992482a297138091a0",
+  "skill_present_at_ref": false,
+  "skill_files_sha256": {},
+  "measured": false,
+  "measured_at": null,
+  "k": 0,
+  "evals_sha256": {},
+  "models": {},
+  "thresholds": { "min_models": 2, "min_k": 3, "min_gain": 0.05, "cost_tolerance": 0.15, "turns_tolerance": 0.2, "flaky_tolerance": 0.15, "shingle": 30 }
+}

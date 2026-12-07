@@ -1,0 +1,19 @@
+{
+  "skill": "conventional-commits",
+  "ref": "origin/main",
+  "ref_commit": "7c566a5ec8341ec23db9f8992482a297138091a0",
+  "skill_present_at_ref": true,
+  "skill_files_sha256": {
+    "README.md": "a798d36e8aab8db1a368c89549bd721ae2d8e4c2be65f01857e4b9704ecc1c6d",
+    "SKILL.md": "ab559e81543fd4d72ae7d522f9ae1044a986ae3eab24f9d0961e6baa7833afd7",
+    "references/examples.md": "e9fd4c1fd508ae6c00f7d5614099bb35a7072b9a003433502d01393e9de78efd",
+    "references/repair.md": "ad92ea71935597c44fe5ec598c986dde4c9d854b2538728ae757347d722d1d7c",
+    "references/staging-and-os.md": "679ff01a08c3e99a6d3e45011ca9e9ab062a2e2e87c8f6b1be6ce01423fac70b"
+  },
+  "measured": false,
+  "measured_at": null,
+  "k": 0,
+  "evals_sha256": {},
+  "models": {},
+  "thresholds": { "min_models": 2, "min_k": 3, "min_gain": 0.05, "cost_tolerance": 0.15, "turns_tolerance": 0.2, "flaky_tolerance": 0.15, "shingle": 30 }
+}

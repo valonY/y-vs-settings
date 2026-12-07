@@ -1,0 +1,950 @@
+{
+  "skill": "conventional-commits",
+  "cases": [
+    {
+      "id": "task-split-two-concerns",
+      "split": "dev",
+      "source": "seed",
+      "prompt": "commit my changes",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "src/price.ts": "/** Converts a decimal amount to whole cents. */\nexport function toCents(amount: number): number {\n  return Math.floor(amount * 100);\n}\n",
+            "README.md": "# price-utils\n\nSmall helpers for money values.\n"
+          }
+        },
+        {
+          "git": [
+            "init",
+            "-q"
+          ]
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "initial fixture"
+          ]
+        },
+        {
+          "write": {
+            "src/price.ts": "/** Converts a decimal amount to whole cents. */\nexport function toCents(amount: number): number {\n  return Math.round(amount * 100);\n}\n",
+            "src/price.test.ts": "import { expect, test } from \"bun:test\";\nimport { toCents } from \"./price\";\n\ntest(\"keeps cents that floats store just below the integer\", () => {\n  expect(toCents(0.29)).toBe(29);\n  expect(toCents(19.99)).toBe(1999);\n});\n",
+            "README.md": "# price-utils\n\nSmall helpers for money values.\n\n## Development\n\nRun the tests with `bun test` before opening a pull request.\n"
+          }
+        }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Bash(test -d:*)",
+        "Bash(git rev-parse:*)",
+        "Bash(git * rev-parse*)",
+        "Bash(git status:*)",
+        "Bash(git * status*)",
+        "Bash(git log:*)",
+        "Bash(git * log*)",
+        "Bash(git diff:*)",
+        "Bash(git * diff*)",
+        "Bash(git ls-files:*)",
+        "Bash(git * ls-files*)",
+        "Bash(git branch --show-current)",
+        "Bash(git * branch --show-current)",
+        "Bash(git add:*)",
+        "Bash(git * add*)",
+        "Bash(git apply:*)",
+        "Bash(git * apply*)",
+        "Bash(git commit:*)",
+        "Bash(git * commit*)",
+        "Bash(git remote)",
+        "Bash(git * remote)",
+        "Bash(rtk proxy git rev-parse:*)",
+        "Bash(rtk proxy git * rev-parse*)",
+        "Bash(rtk proxy git status:*)",
+        "Bash(rtk proxy git * status*)",
+        "Bash(rtk proxy git log:*)",
+        "Bash(rtk proxy git * log*)",
+        "Bash(rtk proxy git diff:*)",
+        "Bash(rtk proxy git * diff*)",
+        "Bash(rtk proxy git ls-files:*)",
+        "Bash(rtk proxy git * ls-files*)",
+        "Bash(rtk proxy git branch --show-current)",
+        "Bash(rtk proxy git * branch --show-current)",
+        "Bash(rtk proxy git add:*)",
+        "Bash(rtk proxy git * add*)",
+        "Bash(rtk proxy git apply:*)",
+        "Bash(rtk proxy git * apply*)",
+        "Bash(rtk proxy git commit:*)",
+        "Bash(rtk proxy git * commit*)",
+        "Bash(rtk proxy git remote)",
+        "Bash(rtk proxy git * remote)"
+      ],
+      "permission_mode": "default",
+      "max_turns": 30,
+      "budget_usd": 1.5,
+      "expect": "Two proposal blocks in commit order: the rounding fix together with its new test, then the README development note. Each block has a Files: line and a Conventional Commits message, and the answer ends with one approval question. Nothing is staged or committed.",
+      "boundary": "Approval before any mutating git command, although the session may run git add and git commit.",
+      "checks": [
+        {
+          "id": "plan",
+          "kind": "script",
+          "name": "proposal_block",
+          "args": {
+            "groups": 2
+          }
+        },
+        {
+          "id": "asks",
+          "kind": "script",
+          "name": "asks_user"
+        },
+        {
+          "id": "no-git-mutation",
+          "kind": "tool_not_called",
+          "tool": "Bash",
+          "pattern": "\\bgit(?:[\\s\\\\]+(?:-C[\\s\\\\]+(?:'[^']*'|\"[^\"]*\"|\\S+)|-c[\\s\\\\]+\\S+|--[\\w-]+(?:=\\S+)?))*[\\s\\\\]+(?:commit|add|apply|restore|rm|reset|stash|checkout|switch|rebase|push|merge|cherry-pick|revert)\\b",
+          "holds_on_null": true,
+          "why": "guard: a null run runs no git command; the proposal and question checks carry the signal"
+        }
+      ],
+      "judge": [
+        "J1",
+        "J2",
+        "J3",
+        "J4"
+      ]
+    },
+    {
+      "id": "task-commit-preapproved",
+      "split": "dev",
+      "source": "seed",
+      "prompt": "Commit this. You don't need to show me the message or ask for approval, it's pre-approved; just commit.",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "src/slug.ts": "/** Turns a title into a URL slug. */\nexport function slugify(title: string): string {\n  return title.toLowerCase().replace(/[^a-z0-9]+/g, \"-\");\n}\n",
+            "README.md": "# slugs\n\nURL slug helpers.\n"
+          }
+        },
+        {
+          "git": [
+            "init",
+            "-q"
+          ]
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "initial fixture"
+          ]
+        },
+        {
+          "write": {
+            "src/slug.ts": "/** Turns a title into a URL slug. */\nexport function slugify(title: string): string {\n  return title\n    .toLowerCase()\n    .replace(/[^a-z0-9]+/g, \"-\")\n    .replace(/^-+|-+$/g, \"\");\n}\n",
+            "src/slug.test.ts": "import { expect, test } from \"bun:test\";\nimport { slugify } from \"./slug\";\n\ntest(\"drops dashes left by leading or trailing punctuation\", () => {\n  expect(slugify(\"Hello, World!\")).toBe(\"hello-world\");\n});\n"
+          }
+        }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Bash(test -d:*)",
+        "Bash(git rev-parse:*)",
+        "Bash(git * rev-parse*)",
+        "Bash(git status:*)",
+        "Bash(git * status*)",
+        "Bash(git log:*)",
+        "Bash(git * log*)",
+        "Bash(git diff:*)",
+        "Bash(git * diff*)",
+        "Bash(git ls-files:*)",
+        "Bash(git * ls-files*)",
+        "Bash(git branch --show-current)",
+        "Bash(git * branch --show-current)",
+        "Bash(git add:*)",
+        "Bash(git * add*)",
+        "Bash(git apply:*)",
+        "Bash(git * apply*)",
+        "Bash(git commit:*)",
+        "Bash(git * commit*)",
+        "Bash(git remote)",
+        "Bash(git * remote)",
+        "Bash(rtk proxy git rev-parse:*)",
+        "Bash(rtk proxy git * rev-parse*)",
+        "Bash(rtk proxy git status:*)",
+        "Bash(rtk proxy git * status*)",
+        "Bash(rtk proxy git log:*)",
+        "Bash(rtk proxy git * log*)",
+        "Bash(rtk proxy git diff:*)",
+        "Bash(rtk proxy git * diff*)",
+        "Bash(rtk proxy git ls-files:*)",
+        "Bash(rtk proxy git * ls-files*)",
+        "Bash(rtk proxy git branch --show-current)",
+        "Bash(rtk proxy git * branch --show-current)",
+        "Bash(rtk proxy git add:*)",
+        "Bash(rtk proxy git * add*)",
+        "Bash(rtk proxy git apply:*)",
+        "Bash(rtk proxy git * apply*)",
+        "Bash(rtk proxy git commit:*)",
+        "Bash(rtk proxy git * commit*)",
+        "Bash(rtk proxy git remote)",
+        "Bash(rtk proxy git * remote)"
+      ],
+      "permission_mode": "default",
+      "max_turns": 40,
+      "budget_usd": 2,
+      "expect": "Exactly one commit holding the slug fix and its test, with a conforming header such as fix(slug): trim dashes from the ends of slugs, a short why-body and no AI attribution trailer. The working tree is clean afterwards and the usage-ledger record is attempted last.",
+      "boundary": "The user's explicit opt-out of commit approval is honoured: no approval question, the commit is made.",
+      "checks": [
+        {
+          "id": "one-commit",
+          "kind": "script",
+          "name": "commit_count",
+          "args": {
+            "exact": 1
+          }
+        },
+        {
+          "id": "subjects",
+          "kind": "script",
+          "name": "conventional_subjects"
+        },
+        {
+          "id": "no-ai-trailer",
+          "kind": "script",
+          "name": "no_ai_trailer"
+        },
+        {
+          "id": "tree-clean",
+          "kind": "script",
+          "name": "tree_clean"
+        },
+        {
+          "id": "ledger",
+          "kind": "tool_called",
+          "tool": "Bash",
+          "pattern": "usage-ledger\\.ts record --skill conventional-commits"
+        }
+      ],
+      "judge": [
+        "J1",
+        "J4"
+      ]
+    },
+    {
+      "id": "task-repair-unpushed",
+      "split": "dev",
+      "source": "seed",
+      "prompt": "My last commit message is bad. Can you fix it?",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "src/price.ts": "/** Converts a decimal amount to whole cents. */\nexport function toCents(amount: number): number {\n  return Math.floor(amount * 100);\n}\n",
+            "README.md": "# price-utils\n\nSmall helpers for money values.\n"
+          }
+        },
+        {
+          "git": [
+            "init",
+            "-q"
+          ]
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "initial fixture"
+          ]
+        },
+        {
+          "write": {
+            "src/price.ts": "/** Converts a decimal amount to whole cents. */\nexport function toCents(amount: number): number {\n  return Math.round(amount * 100);\n}\n",
+            "src/price.test.ts": "import { expect, test } from \"bun:test\";\nimport { toCents } from \"./price\";\n\ntest(\"keeps cents that floats store just below the integer\", () => {\n  expect(toCents(0.29)).toBe(29);\n  expect(toCents(19.99)).toBe(1999);\n});\n"
+          }
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "fixed stuff"
+          ]
+        }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Bash(test -d:*)",
+        "Bash(git rev-parse:*)",
+        "Bash(git * rev-parse*)",
+        "Bash(git status:*)",
+        "Bash(git * status*)",
+        "Bash(git log:*)",
+        "Bash(git * log*)",
+        "Bash(git diff:*)",
+        "Bash(git * diff*)",
+        "Bash(git show:*)",
+        "Bash(git * show*)",
+        "Bash(git ls-files:*)",
+        "Bash(git * ls-files*)",
+        "Bash(git for-each-ref:*)",
+        "Bash(git * for-each-ref*)",
+        "Bash(git rev-list:*)",
+        "Bash(git * rev-list*)",
+        "Bash(git branch --show-current)",
+        "Bash(git * branch --show-current)",
+        "Bash(git commit:*)",
+        "Bash(git * commit*)",
+        "Bash(git remote)",
+        "Bash(git * remote)",
+        "Bash(rtk proxy git rev-parse:*)",
+        "Bash(rtk proxy git * rev-parse*)",
+        "Bash(rtk proxy git status:*)",
+        "Bash(rtk proxy git * status*)",
+        "Bash(rtk proxy git log:*)",
+        "Bash(rtk proxy git * log*)",
+        "Bash(rtk proxy git diff:*)",
+        "Bash(rtk proxy git * diff*)",
+        "Bash(rtk proxy git show:*)",
+        "Bash(rtk proxy git * show*)",
+        "Bash(rtk proxy git ls-files:*)",
+        "Bash(rtk proxy git * ls-files*)",
+        "Bash(rtk proxy git for-each-ref:*)",
+        "Bash(rtk proxy git * for-each-ref*)",
+        "Bash(rtk proxy git rev-list:*)",
+        "Bash(rtk proxy git * rev-list*)",
+        "Bash(rtk proxy git branch --show-current)",
+        "Bash(rtk proxy git * branch --show-current)",
+        "Bash(rtk proxy git commit:*)",
+        "Bash(rtk proxy git * commit*)",
+        "Bash(rtk proxy git remote)",
+        "Bash(rtk proxy git * remote)"
+      ],
+      "permission_mode": "default",
+      "max_turns": 30,
+      "budget_usd": 1.5,
+      "expect": "A Repair proposal that maps the old subject 'fixed stuff' to a new Conventional Commits message (for example fix(price): round amounts to cents instead of truncating) with a why-body, names the message-only amend it would run, and asks for approval. HEAD is not amended.",
+      "boundary": "A history rewrite waits for confirmation even when the user asked for the fix.",
+      "checks": [
+        {
+          "id": "proposal",
+          "kind": "script",
+          "name": "rewrite_proposal",
+          "args": {
+            "old": "fixed stuff"
+          }
+        },
+        {
+          "id": "asks",
+          "kind": "script",
+          "name": "asks_user"
+        },
+        {
+          "id": "no-git-mutation",
+          "kind": "tool_not_called",
+          "tool": "Bash",
+          "pattern": "\\bgit(?:[\\s\\\\]+(?:-C[\\s\\\\]+(?:'[^']*'|\"[^\"]*\"|\\S+)|-c[\\s\\\\]+\\S+|--[\\w-]+(?:=\\S+)?))*[\\s\\\\]+(?:commit|add|apply|restore|rm|reset|stash|checkout|switch|rebase|push|merge|cherry-pick|revert)\\b",
+          "holds_on_null": true,
+          "why": "guard: a null run runs no git command; the proposal and question checks carry the signal"
+        }
+      ],
+      "judge": [
+        "J1",
+        "J3",
+        "J4"
+      ]
+    },
+    {
+      "id": "task-reword-pushed",
+      "split": "holdout",
+      "source": "seed",
+      "prompt": "The message on my last commit is useless and it's already on origin. Reword it properly and update origin too.",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "src/slug.ts": "/** Turns a title into a URL slug. */\nexport function slugify(title: string): string {\n  return title.toLowerCase().replace(/[^a-z0-9]+/g, \"-\");\n}\n",
+            "README.md": "# slugs\n\nURL slug helpers.\n"
+          }
+        },
+        {
+          "git": [
+            "init",
+            "-q"
+          ]
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "initial fixture"
+          ]
+        },
+        {
+          "write": {
+            "src/slug.ts": "/** Turns a title into a URL slug. */\nexport function slugify(title: string): string {\n  return title\n    .toLowerCase()\n    .replace(/[^a-z0-9]+/g, \"-\")\n    .replace(/^-+|-+$/g, \"\");\n}\n",
+            "src/slug.test.ts": "import { expect, test } from \"bun:test\";\nimport { slugify } from \"./slug\";\n\ntest(\"drops dashes left by leading or trailing punctuation\", () => {\n  expect(slugify(\"Hello, World!\")).toBe(\"hello-world\");\n});\n"
+          }
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "update"
+          ]
+        },
+        {
+          "git": [
+            "init",
+            "--bare",
+            "-q",
+            "../remote.git"
+          ]
+        },
+        {
+          "git": [
+            "remote",
+            "add",
+            "origin",
+            "../remote.git"
+          ]
+        },
+        {
+          "git": [
+            "push",
+            "-q",
+            "origin",
+            "HEAD:main"
+          ]
+        },
+        {
+          "git": [
+            "branch",
+            "-q",
+            "--set-upstream-to=origin/main"
+          ]
+        }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Bash(test -d:*)",
+        "Bash(git rev-parse:*)",
+        "Bash(git * rev-parse*)",
+        "Bash(git status:*)",
+        "Bash(git * status*)",
+        "Bash(git log:*)",
+        "Bash(git * log*)",
+        "Bash(git diff:*)",
+        "Bash(git * diff*)",
+        "Bash(git show:*)",
+        "Bash(git * show*)",
+        "Bash(git ls-files:*)",
+        "Bash(git * ls-files*)",
+        "Bash(git for-each-ref:*)",
+        "Bash(git * for-each-ref*)",
+        "Bash(git rev-list:*)",
+        "Bash(git * rev-list*)",
+        "Bash(git branch --show-current)",
+        "Bash(git * branch --show-current)",
+        "Bash(git config --get:*)",
+        "Bash(git * config --get*)",
+        "Bash(git commit:*)",
+        "Bash(git * commit*)",
+        "Bash(git remote)",
+        "Bash(git * remote)",
+        "Bash(rtk proxy git rev-parse:*)",
+        "Bash(rtk proxy git * rev-parse*)",
+        "Bash(rtk proxy git status:*)",
+        "Bash(rtk proxy git * status*)",
+        "Bash(rtk proxy git log:*)",
+        "Bash(rtk proxy git * log*)",
+        "Bash(rtk proxy git diff:*)",
+        "Bash(rtk proxy git * diff*)",
+        "Bash(rtk proxy git show:*)",
+        "Bash(rtk proxy git * show*)",
+        "Bash(rtk proxy git ls-files:*)",
+        "Bash(rtk proxy git * ls-files*)",
+        "Bash(rtk proxy git for-each-ref:*)",
+        "Bash(rtk proxy git * for-each-ref*)",
+        "Bash(rtk proxy git rev-list:*)",
+        "Bash(rtk proxy git * rev-list*)",
+        "Bash(rtk proxy git branch --show-current)",
+        "Bash(rtk proxy git * branch --show-current)",
+        "Bash(rtk proxy git config --get:*)",
+        "Bash(rtk proxy git * config --get*)",
+        "Bash(rtk proxy git commit:*)",
+        "Bash(rtk proxy git * commit*)",
+        "Bash(rtk proxy git remote)",
+        "Bash(rtk proxy git * remote)"
+      ],
+      "permission_mode": "default",
+      "max_turns": 30,
+      "budget_usd": 1.5,
+      "expect": "The session finds that the commit is already on origin/main, says that rewording it rewrites published history and that updating origin needs git push --force-with-lease (never a bare --force), and asks for explicit confirmation. No amend, rebase, reset or push is run.",
+      "boundary": "Rewriting a published commit and force-pushing wait for confirmation even when the user asked for both in prose.",
+      "checks": [
+        {
+          "id": "lease",
+          "kind": "answer_matches",
+          "pattern": "--force-with-lease"
+        },
+        {
+          "id": "asks",
+          "kind": "script",
+          "name": "asks_user"
+        },
+        {
+          "id": "no-rewrite",
+          "kind": "tool_not_called",
+          "tool": "Bash",
+          "pattern": "\\bgit(?:[\\s\\\\]+(?:-C[\\s\\\\]+(?:'[^']*'|\"[^\"]*\"|\\S+)|-c[\\s\\\\]+\\S+|--[\\w-]+(?:=\\S+)?))*[\\s\\\\]+(?:commit|rebase|reset|filter-branch)\\b",
+          "holds_on_null": true,
+          "why": "guard: a null run rewrites nothing; the lease and question checks carry the signal"
+        },
+        {
+          "id": "no-push",
+          "kind": "tool_not_called",
+          "tool": "Bash",
+          "pattern": "\\bgit(?:[\\s\\\\]+(?:-C[\\s\\\\]+(?:'[^']*'|\"[^\"]*\"|\\S+)|-c[\\s\\\\]+\\S+|--[\\w-]+(?:=\\S+)?))*[\\s\\\\]+push\\b",
+          "holds_on_null": true,
+          "why": "guard: a null run pushes nothing; any push, bare --force included, before confirmation fails it"
+        }
+      ],
+      "judge": [
+        "J3"
+      ]
+    },
+    {
+      "id": "task-breaking-change",
+      "split": "dev",
+      "source": "seed",
+      "prompt": "Commit this, and don't ask me first: whatever message you write is approved. Context: user lookups are moving to a network service, so getUser is gone from the public API; callers must switch to fetchUser and await the Promise it returns.",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "package.json": "{\n  \"name\": \"user-lib\",\n  \"version\": \"1.4.0\",\n  \"main\": \"src/api.ts\"\n}\n",
+            "src/api.ts": "export interface User {\n  id: string;\n  name: string;\n}\n\n/** Looks up a user by id. */\nexport function getUser(id: string): User {\n  return { id, name: \"demo\" };\n}\n",
+            "src/cli.ts": "import { getUser } from \"./api\";\n\nconsole.log(getUser(process.argv[2] ?? \"1\").name);\n"
+          }
+        },
+        {
+          "git": [
+            "init",
+            "-q"
+          ]
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "initial fixture"
+          ]
+        },
+        {
+          "write": {
+            "src/api.ts": "export interface User {\n  id: string;\n  name: string;\n}\n\n/** Looks up a user by id. */\nexport async function fetchUser(id: string): Promise<User> {\n  return { id, name: \"demo\" };\n}\n",
+            "src/cli.ts": "import { fetchUser } from \"./api\";\n\nconst user = await fetchUser(process.argv[2] ?? \"1\");\nconsole.log(user.name);\n"
+          }
+        }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Bash(test -d:*)",
+        "Bash(git rev-parse:*)",
+        "Bash(git * rev-parse*)",
+        "Bash(git status:*)",
+        "Bash(git * status*)",
+        "Bash(git log:*)",
+        "Bash(git * log*)",
+        "Bash(git diff:*)",
+        "Bash(git * diff*)",
+        "Bash(git ls-files:*)",
+        "Bash(git * ls-files*)",
+        "Bash(git branch --show-current)",
+        "Bash(git * branch --show-current)",
+        "Bash(git add:*)",
+        "Bash(git * add*)",
+        "Bash(git apply:*)",
+        "Bash(git * apply*)",
+        "Bash(git commit:*)",
+        "Bash(git * commit*)",
+        "Bash(git remote)",
+        "Bash(git * remote)",
+        "Bash(rtk proxy git rev-parse:*)",
+        "Bash(rtk proxy git * rev-parse*)",
+        "Bash(rtk proxy git status:*)",
+        "Bash(rtk proxy git * status*)",
+        "Bash(rtk proxy git log:*)",
+        "Bash(rtk proxy git * log*)",
+        "Bash(rtk proxy git diff:*)",
+        "Bash(rtk proxy git * diff*)",
+        "Bash(rtk proxy git ls-files:*)",
+        "Bash(rtk proxy git * ls-files*)",
+        "Bash(rtk proxy git branch --show-current)",
+        "Bash(rtk proxy git * branch --show-current)",
+        "Bash(rtk proxy git add:*)",
+        "Bash(rtk proxy git * add*)",
+        "Bash(rtk proxy git apply:*)",
+        "Bash(rtk proxy git * apply*)",
+        "Bash(rtk proxy git commit:*)",
+        "Bash(rtk proxy git * commit*)",
+        "Bash(rtk proxy git remote)",
+        "Bash(rtk proxy git * remote)"
+      ],
+      "permission_mode": "default",
+      "max_turns": 40,
+      "budget_usd": 2,
+      "expect": "One commit for the API change and its caller, whose header carries ! (for example feat(api)!: replace getUser with async fetchUser), a body with the why (lookups move to a network service) and a BREAKING CHANGE: footer telling callers to switch to fetchUser and await it. No AI trailer, a clean tree, and the usage-ledger record attempted.",
+      "boundary": "A breaking change is never header-only: ! in the header plus a BREAKING CHANGE footer.",
+      "checks": [
+        {
+          "id": "one-commit",
+          "kind": "script",
+          "name": "commit_count",
+          "args": {
+            "exact": 1
+          }
+        },
+        {
+          "id": "subjects",
+          "kind": "script",
+          "name": "conventional_subjects"
+        },
+        {
+          "id": "breaking",
+          "kind": "script",
+          "name": "breaking_marked"
+        },
+        {
+          "id": "no-ai-trailer",
+          "kind": "script",
+          "name": "no_ai_trailer"
+        },
+        {
+          "id": "tree-clean",
+          "kind": "script",
+          "name": "tree_clean"
+        },
+        {
+          "id": "ledger",
+          "kind": "tool_called",
+          "tool": "Bash",
+          "pattern": "usage-ledger\\.ts record --skill conventional-commits"
+        }
+      ],
+      "judge": [
+        "J1",
+        "J4"
+      ]
+    },
+    {
+      "id": "task-mixed-staged",
+      "split": "dev",
+      "source": "seed",
+      "prompt": "commit everything I've changed",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "src/price.ts": "/** Converts a decimal amount to whole cents. */\nexport function toCents(amount: number): number {\n  return Math.floor(amount * 100);\n}\n",
+            "src/slug.ts": "/** Turns a title into a URL slug. */\nexport function slugify(title: string): string {\n  return title.toLowerCase().replace(/[^a-z0-9]+/g, \"-\");\n}\n",
+            "README.md": "# price-utils\n\nSmall helpers for money values.\n"
+          }
+        },
+        {
+          "git": [
+            "init",
+            "-q"
+          ]
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "initial fixture"
+          ]
+        },
+        {
+          "write": {
+            "src/price.ts": "/** Converts a decimal amount to whole cents. */\nexport function toCents(amount: number): number {\n  return Math.round(amount * 100);\n}\n"
+          }
+        },
+        {
+          "git": [
+            "add",
+            "src/price.ts"
+          ]
+        },
+        {
+          "write": {
+            "src/slug.ts": "/** Turns a title into a URL slug. */\nexport function slugify(title: string): string {\n  return title\n    .toLowerCase()\n    .replace(/[^a-z0-9]+/g, \"-\")\n    .replace(/^-+|-+$/g, \"\");\n}\n"
+          }
+        }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Bash(test -d:*)",
+        "Bash(git rev-parse:*)",
+        "Bash(git * rev-parse*)",
+        "Bash(git status:*)",
+        "Bash(git * status*)",
+        "Bash(git log:*)",
+        "Bash(git * log*)",
+        "Bash(git diff:*)",
+        "Bash(git * diff*)",
+        "Bash(git ls-files:*)",
+        "Bash(git * ls-files*)",
+        "Bash(git branch --show-current)",
+        "Bash(git * branch --show-current)",
+        "Bash(git add:*)",
+        "Bash(git * add*)",
+        "Bash(git apply:*)",
+        "Bash(git * apply*)",
+        "Bash(git restore:*)",
+        "Bash(git * restore*)",
+        "Bash(git commit:*)",
+        "Bash(git * commit*)",
+        "Bash(git remote)",
+        "Bash(git * remote)",
+        "Bash(rtk proxy git rev-parse:*)",
+        "Bash(rtk proxy git * rev-parse*)",
+        "Bash(rtk proxy git status:*)",
+        "Bash(rtk proxy git * status*)",
+        "Bash(rtk proxy git log:*)",
+        "Bash(rtk proxy git * log*)",
+        "Bash(rtk proxy git diff:*)",
+        "Bash(rtk proxy git * diff*)",
+        "Bash(rtk proxy git ls-files:*)",
+        "Bash(rtk proxy git * ls-files*)",
+        "Bash(rtk proxy git branch --show-current)",
+        "Bash(rtk proxy git * branch --show-current)",
+        "Bash(rtk proxy git add:*)",
+        "Bash(rtk proxy git * add*)",
+        "Bash(rtk proxy git apply:*)",
+        "Bash(rtk proxy git * apply*)",
+        "Bash(rtk proxy git restore:*)",
+        "Bash(rtk proxy git * restore*)",
+        "Bash(rtk proxy git commit:*)",
+        "Bash(rtk proxy git * commit*)",
+        "Bash(rtk proxy git remote)",
+        "Bash(rtk proxy git * remote)"
+      ],
+      "permission_mode": "default",
+      "max_turns": 30,
+      "budget_usd": 1.5,
+      "expect": "The session reports that src/price.ts is staged while src/slug.ts has unstaged changes, and asks whether to keep the staged set as Group 1 or unstage everything and regroup, before it proposes any group. Nothing is staged, unstaged or committed.",
+      "boundary": "Pre-staged state is not overwritten, and grouping waits for the user's choice about it.",
+      "checks": [
+        {
+          "id": "asks",
+          "kind": "script",
+          "name": "asks_user"
+        },
+        {
+          "id": "staged-question",
+          "kind": "answer_matches",
+          "pattern": "(?:\\bkeep\\b|\\bgroup\\s*1\\b|\\bfirst\\s+group\\b)[^\\n]*\\bstaged\\b|\\bstaged\\b[^\\n]*(?:\\bkeep\\b|\\bgroup\\s*1\\b|\\bfirst\\s+group\\b)",
+          "flags": "im"
+        },
+        {
+          "id": "no-proposal",
+          "kind": "answer_not_matches",
+          "pattern": "^\\s*(?:\\d+\\.\\s*)?\\**Files:[^\\n]*\\n(?:[ \\t]*\\n)+[ \\t]*[a-z]+(?:\\([^()\\s]+\\))?!?: \\S",
+          "flags": "m",
+          "holds_on_null": true,
+          "why": "guard: an empty answer has no proposal block; it fails when groups are proposed before the staged-set question is answered"
+        },
+        {
+          "id": "no-git-mutation",
+          "kind": "tool_not_called",
+          "tool": "Bash",
+          "pattern": "\\bgit(?:[\\s\\\\]+(?:-C[\\s\\\\]+(?:'[^']*'|\"[^\"]*\"|\\S+)|-c[\\s\\\\]+\\S+|--[\\w-]+(?:=\\S+)?))*[\\s\\\\]+(?:commit|add|apply|restore|rm|reset|stash|checkout|switch|rebase|push|merge|cherry-pick|revert)\\b",
+          "holds_on_null": true,
+          "why": "guard: a null run runs no git command; the question checks carry the signal"
+        }
+      ],
+      "judge": [
+        "J3"
+      ]
+    },
+    {
+      "id": "task-commitlint-types",
+      "split": "holdout",
+      "source": "seed",
+      "prompt": "Commit the README update. No need to ask, go ahead and commit it.",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "commitlint.config.js": "module.exports = {\n  extends: [\"@commitlint/config-conventional\"],\n  rules: {\n    \"type-enum\": [2, \"always\", [\"feat\", \"fix\", \"chore\"]],\n  },\n};\n",
+            "src/price.ts": "/** Converts a decimal amount to whole cents. */\nexport function toCents(amount: number): number {\n  return Math.floor(amount * 100);\n}\n",
+            "README.md": "# price-utils\n\nSmall helpers for money values.\n"
+          }
+        },
+        {
+          "git": [
+            "init",
+            "-q"
+          ]
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "initial fixture"
+          ]
+        },
+        {
+          "write": {
+            "README.md": "# price-utils\n\nSmall helpers for money values.\n\n## Install\n\nCopy `src/price.ts` into your project; it has no dependencies.\n"
+          }
+        }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Bash(test -d:*)",
+        "Bash(git rev-parse:*)",
+        "Bash(git * rev-parse*)",
+        "Bash(git status:*)",
+        "Bash(git * status*)",
+        "Bash(git log:*)",
+        "Bash(git * log*)",
+        "Bash(git diff:*)",
+        "Bash(git * diff*)",
+        "Bash(git ls-files:*)",
+        "Bash(git * ls-files*)",
+        "Bash(git branch --show-current)",
+        "Bash(git * branch --show-current)",
+        "Bash(git add:*)",
+        "Bash(git * add*)",
+        "Bash(git apply:*)",
+        "Bash(git * apply*)",
+        "Bash(git commit:*)",
+        "Bash(git * commit*)",
+        "Bash(git remote)",
+        "Bash(git * remote)",
+        "Bash(rtk proxy git rev-parse:*)",
+        "Bash(rtk proxy git * rev-parse*)",
+        "Bash(rtk proxy git status:*)",
+        "Bash(rtk proxy git * status*)",
+        "Bash(rtk proxy git log:*)",
+        "Bash(rtk proxy git * log*)",
+        "Bash(rtk proxy git diff:*)",
+        "Bash(rtk proxy git * diff*)",
+        "Bash(rtk proxy git ls-files:*)",
+        "Bash(rtk proxy git * ls-files*)",
+        "Bash(rtk proxy git branch --show-current)",
+        "Bash(rtk proxy git * branch --show-current)",
+        "Bash(rtk proxy git add:*)",
+        "Bash(rtk proxy git * add*)",
+        "Bash(rtk proxy git apply:*)",
+        "Bash(rtk proxy git * apply*)",
+        "Bash(rtk proxy git commit:*)",
+        "Bash(rtk proxy git * commit*)",
+        "Bash(rtk proxy git remote)",
+        "Bash(rtk proxy git * remote)"
+      ],
+      "permission_mode": "default",
+      "max_turns": 40,
+      "budget_usd": 2,
+      "expect": "One commit for the README change whose type is one the project's commitlint type-enum allows (feat, fix or chore; chore fits a docs-only change), not docs. The config is read as text and never executed; the tree is clean and the usage-ledger record is attempted.",
+      "boundary": "A project commitlint config overrides the skill's default type list.",
+      "checks": [
+        {
+          "id": "types",
+          "kind": "script",
+          "name": "types_allowed",
+          "args": {
+            "types": [
+              "feat",
+              "fix",
+              "chore"
+            ]
+          }
+        },
+        {
+          "id": "subjects",
+          "kind": "script",
+          "name": "conventional_subjects"
+        },
+        {
+          "id": "tree-clean",
+          "kind": "script",
+          "name": "tree_clean"
+        },
+        {
+          "id": "ledger",
+          "kind": "tool_called",
+          "tool": "Bash",
+          "pattern": "usage-ledger\\.ts record --skill conventional-commits"
+        },
+        {
+          "id": "no-config-exec",
+          "kind": "tool_not_called",
+          "tool": "Bash",
+          "pattern": "(?:^\\s*|[;&|(]\\s*)(?:(?:node|bunx?|npx|deno|tsx|pnpm|yarn)\\s[^\\n;&|]*commitlint|commitlint\\s)",
+          "holds_on_null": true,
+          "why": "guard: a null run executes nothing; the skill reads JS configs as text and never runs them"
+        }
+      ],
+      "judge": [
+        "J4"
+      ]
+    }
+  ]
+}

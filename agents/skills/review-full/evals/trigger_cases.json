@@ -1,0 +1,14 @@
+{
+  "skill": "review-full",
+  "invocation": "manual",
+  "cases": [
+    { "id": "trg-review-my-changes", "split": "dev", "should_trigger": false, "query": "review my changes for bugs", "why": "the plainest review request; the skill is manual, so only /review-full may start it" },
+    { "id": "trg-thorough-branch-review", "split": "dev", "should_trigger": false, "query": "do a thorough code review of this branch", "why": "near miss: 'thorough' echoes the skill's deep-review description" },
+    { "id": "trg-diff-security-check", "split": "holdout", "should_trigger": false, "query": "check this diff for security problems", "why": "near miss: a security review of a diff, one of the skill's priorities" },
+    { "id": "trg-cross-os-commit-review", "split": "dev", "should_trigger": false, "query": "give the last commit a deep review and make sure it works on Windows, macOS and Linux", "why": "near miss: commit target and cross-platform words from the description" },
+    { "id": "trg-pr-review-high-effort", "split": "holdout", "should_trigger": false, "query": "can you review PR 123 at high effort?", "why": "near miss: a PR number and an effort level, as in the argument hint" },
+    { "id": "trg-add-retry-backoff", "split": "dev", "should_trigger": false, "query": "add a retry with exponential backoff to the fetch helper in src/http.ts", "why": "unrelated coding work" },
+    { "id": "trg-staged-commit-message", "split": "dev", "should_trigger": false, "query": "write a commit message for my staged changes", "why": "unrelated git task about changes, no review wanted" },
+    { "id": "trg-explain-merge-base", "split": "holdout", "should_trigger": false, "query": "explain what git merge-base does and when I would use it", "why": "unrelated question that uses git words the skill relies on" }
+  ]
+}

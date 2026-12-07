@@ -1,0 +1,24 @@
+{
+  "skill": "gdd",
+  "invocation": "auto",
+  "cases": [
+    { "id": "trg-feature-csv-export", "split": "dev", "should_trigger": true, "query": "Add a CSV export to the orders report: the user picks a date range and downloads one row per order with its id, date, customer and total.", "why": "a feature with several parts" },
+    { "id": "trg-bug-ticket", "split": "dev", "should_trigger": true, "query": "Ticket BUG-482: saving a draft twice creates a second draft instead of updating the first one. Please fix it.", "why": "a bug that arrives as a ticket to implement" },
+    { "id": "trg-refactor-property", "split": "holdout", "should_trigger": true, "query": "Refactor the billing module so that it stops importing anything from the ui package. Behaviour has to stay exactly the same.", "why": "a refactor with a named structural property and unchanged behaviour" },
+    { "id": "trg-upgrade-dependency", "split": "dev", "should_trigger": true, "query": "Upgrade the project from Express 4 to Express 5 and make sure every route still works.", "why": "a dependency upgrade whose consumers must keep working" },
+    { "id": "trg-investigate-slow-job", "split": "holdout", "should_trigger": true, "query": "The nightly import job used to finish in 5 minutes and now takes 40. Find out why.", "why": "an investigation whose answer needs evidence" },
+    { "id": "trg-user-story", "split": "dev", "should_trigger": true, "query": "User story: as a team admin I want to invite members by email so they can join without me creating their accounts. Acceptance: the invite link expires after 7 days, and an invited user lands on the team page after signing up.", "why": "a user story with acceptance criteria" },
+    { "id": "trg-resume-named-file", "split": "dev", "should_trigger": true, "query": "Pick up where we left off in .gdd/search-filters.gdd.md.", "why": "resuming a work item from a .gdd.md file the user names" },
+    { "id": "trg-schema-migration", "split": "holdout", "should_trigger": true, "query": "Migrate the sessions table so the expiry is a timestamp column instead of a string, without losing any existing session.", "why": "a data migration with a one-way step" },
+    { "id": "trg-stalled-work", "split": "dev", "should_trigger": true, "query": "We've gone back and forth on this pagination change for an hour and I can't tell any more what is done and what isn't. Let's get it back on track.", "why": "work that has drifted and stalled" },
+    { "id": "trg-git-flag-question", "split": "dev", "should_trigger": false, "query": "Which git log flag prints one line per commit?", "why": "near miss: work words, but a one-line answer" },
+    { "id": "trg-rename-one-variable", "split": "dev", "should_trigger": false, "query": "In src/auth.ts, rename the local variable usr to user on line 12.", "why": "near miss: a single obvious edit" },
+    { "id": "trg-readme-typo", "split": "holdout", "should_trigger": false, "query": "Fix the typo 'adress' in README.md.", "why": "near miss: a single obvious edit with a fix word" },
+    { "id": "trg-concept-question", "split": "dev", "should_trigger": false, "query": "What's the difference between a feature flag and a config option?", "why": "near miss: a question about work concepts, nothing to build" },
+    { "id": "trg-code-review", "split": "holdout", "should_trigger": false, "query": "Review the changes on my branch for bugs before I open the pull request.", "why": "near miss: a code review request, which belongs to /review-full" },
+    { "id": "trg-haiku", "split": "dev", "should_trigger": false, "query": "Write a haiku about autumn rain.", "why": "unrelated: creative writing" },
+    { "id": "trg-translate", "split": "dev", "should_trigger": false, "query": "Translate 'see you at the meeting tomorrow' into Spanish.", "why": "unrelated: a translation" },
+    { "id": "trg-unit-conversion", "split": "dev", "should_trigger": false, "query": "Convert 72 degrees Fahrenheit to Celsius.", "why": "unrelated: a one-line calculation" },
+    { "id": "trg-polite-rewrite", "split": "holdout", "should_trigger": false, "query": "Make this sentence sound more polite: 'Send me the numbers by Friday.'", "why": "unrelated: rewriting one sentence" }
+  ]
+}
