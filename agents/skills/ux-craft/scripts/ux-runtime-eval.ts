@@ -9,11 +9,14 @@
 //   bun ux-runtime-eval.ts --collector
 //   bun ux-runtime-eval.ts <capture.json> [--profile web|mobile|desktop|glass]
 //                          [-f|--format text|json] [--strict] [--skip-screenshot-fs]
+//
+// The collector prints the source of an arrow function. Invoke it inside the page:
+//   const metrics = await page.evaluate(`(${collectorSrc})()`);
 
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 
-/** Target runtime evaluation profile. */
+/** Report label for the evaluated surface; touch-target thresholds follow each state's own viewport width. */
 type RuntimeProfile = "web" | "mobile" | "desktop" | "glass";
 
 /** Supported output formats. */
@@ -82,7 +85,7 @@ interface DomA11ySample {
   detail: string;
 }
 
-/** Optional live motion displacement check (e.g. verifying segmented thumb actually travels). */
+/** Live motion displacement measured by the capture script (e.g. a segmented thumb before and after a click). */
 interface MotionCheckSample {
   control: string;
   movedPx: number;
@@ -149,6 +152,22 @@ interface RuntimeReport {
   warnings: number;
   verdict: "PASS" | "FAIL";
   findings: RuntimeFinding[];
+  /** Checks that had no input in this capture, so their silence is not a pass. */
+  notChecked: string[];
+}
+
+/** What one state's rule-family checks read and where they write. */
+interface StateContext {
+  state: RuntimeStateCapture;
+  /** State name used in findings (`default` when the capture has none). */
+  name: string;
+  /** Captured at a mobile viewport width, so mobile touch-target thresholds apply. */
+  isMobile: boolean;
+  /** Folder of the capture JSON; relative screenshot paths resolve against it. */
+  captureDir: string;
+  skipScreenshotFs: boolean;
+  findings: RuntimeFinding[];
+  notChecked: string[];
 }
 
 /** Allowed `--profile` values. */
@@ -163,19 +182,38 @@ const WCAG_MIN_TARGET_PX = 24;
 /** Mobile ergonomic touch target recommendation in CSS pixels. */
 const MOBILE_TOUCH_TARGET_PX = 44;
 
+/** A state whose viewport is narrower than this (Tailwind `md`) counts as a mobile capture. */
+const MOBILE_MAX_VIEWPORT_PX = 768;
+
 /** Maximum allowed horizontal overflow delta in CSS pixels before flagging layout bleed. */
 const OVERFLOW_TOLERANCE_PX = 1;
 
 /**
- * Browser-side collector snippet designed to be passed directly to ego-browser `page.evaluate()`.
- * Computes rendered sRGB WCAG contrast, interactive target sizes, horizontal overflow,
- * unlabeled icon buttons, broken/missing-alt images, active backdrop blurs, and dark white leaks.
+ * Browser-side collector snippet designed to be invoked inside ego-browser `page.evaluate()`.
+ * Every computed colour (rgb, oklch, oklab, color-mix, color()) is converted to sRGB through a 1x1 canvas
+ * before contrast, overlay and dark-canvas checks. Local functions are intentional: the snippet must be
+ * self-contained source text.
  */
 const BROWSER_COLLECTOR_SNIPPET = `() => {
-  function parseRgb(colorStr) {
-    const m = /rgba?\\(\\s*(\\d+(?:\\.\\d+)?)\\s*,\\s*(\\d+(?:\\.\\d+)?)\\s*,\\s*(\\d+(?:\\.\\d+)?)(?:\\s*,\\s*(\\d+(?:\\.\\d+)?))?\\s*\\)/i.exec(colorStr || "");
-    if (!m) return null;
-    return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: m[4] === undefined ? 1 : Number(m[4]) };
+  const probe = document.createElement("canvas");
+  probe.width = 1;
+  probe.height = 1;
+  const probeCtx = probe.getContext("2d", { willReadFrequently: true });
+  const colorCache = new Map();
+  function toRgba(colorStr) {
+    if (!colorStr) return null;
+    if (colorCache.has(colorStr)) return colorCache.get(colorStr);
+    probeCtx.clearRect(0, 0, 1, 1);
+    probeCtx.fillStyle = "rgba(0, 0, 0, 0)";
+    probeCtx.fillStyle = colorStr;
+    probeCtx.fillRect(0, 0, 1, 1);
+    const d = probeCtx.getImageData(0, 0, 1, 1).data;
+    const color = { r: d[0], g: d[1], b: d[2], a: d[3] / 255 };
+    colorCache.set(colorStr, color);
+    return color;
+  }
+  function rgbText(c) {
+    return "rgb(" + Math.round(c.r) + ", " + Math.round(c.g) + ", " + Math.round(c.b) + ")";
   }
   function blendOver(fg, bg) {
     const a = fg.a;
@@ -186,26 +224,33 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
       a: 1,
     };
   }
-  function parseGradientFallback(bgImg) {
+  function gradientFallback(bgImg) {
     if (!bgImg || bgImg === "none" || !bgImg.includes("gradient(")) return null;
-    const matches = bgImg.match(/rgba?\\(\\s*\\d+(?:\\.\\d+)?\\s*,\\s*\\d+(?:\\.\\d+)?\\s*,\\s*\\d+(?:\\.\\d+)?(?:\\s*,\\s*\\d+(?:\\.\\d+)?)?\\s*\\)/gi);
-    if (!matches || matches.length === 0) return null;
-    const opaqueStops = matches.map(parseRgb).filter((c) => c && c.a >= 0.85);
+    const tokens = bgImg.match(/(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\\([^()]*\\)|#[0-9a-f]{3,8}\\b/gi);
+    if (!tokens) return null;
+    const opaqueStops = tokens.map(toRgba).filter((c) => c && c.a >= 0.85);
     if (opaqueStops.length === 0) return null;
-    const avg = opaqueStops.reduce((acc, c) => ({ r: acc.r + c.r, g: acc.g + c.g, b: acc.b + c.b, a: 1 }), { r: 0, g: 0, b: 0, a: 1 });
-    return { r: avg.r / opaqueStops.length, g: avg.g / opaqueStops.length, b: avg.b / opaqueStops.length, a: 1 };
+    const sum = opaqueStops.reduce((acc, c) => ({ r: acc.r + c.r, g: acc.g + c.g, b: acc.b + c.b, a: 1 }), { r: 0, g: 0, b: 0, a: 1 });
+    return { r: sum.r / opaqueStops.length, g: sum.g / opaqueStops.length, b: sum.b / opaqueStops.length, a: 1 };
   }
+  function defaultCanvas() {
+    const scheme = getComputedStyle(document.documentElement).colorScheme || "";
+    const prefersDark = matchMedia("(prefers-color-scheme: dark)").matches;
+    const dark = /\\bdark\\b/.test(scheme) && (!/\\blight\\b/.test(scheme) || prefersDark);
+    return dark ? { r: 18, g: 18, b: 18, a: 1 } : { r: 255, g: 255, b: 255, a: 1 };
+  }
+  const canvasBase = defaultCanvas();
   function effectiveBg(el) {
     const layers = [];
     let cur = el;
     while (cur && cur.nodeType === 1) {
       const st = getComputedStyle(cur);
-      const c = parseRgb(st.backgroundColor);
+      const c = toRgba(st.backgroundColor);
       if (c && c.a > 0.01) {
         layers.push(c);
         if (c.a >= 0.99) break;
       } else {
-        const gc = parseGradientFallback(st.backgroundImage);
+        const gc = gradientFallback(st.backgroundImage);
         if (gc) {
           layers.push(gc);
           break;
@@ -213,8 +258,7 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
       }
       cur = cur.parentElement;
     }
-    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-    let base = isDark ? { r: 12, g: 16, b: 22, a: 1 } : { r: 243, g: 245, b: 248, a: 1 };
+    let base = canvasBase;
     for (let i = layers.length - 1; i >= 0; i--) {
       base = blendOver(layers[i], base);
     }
@@ -258,6 +302,19 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
     }
     return { width: Math.round(hitW), height: Math.round(hitH) };
   }
+  function visualSignature(el) {
+    const parts = [];
+    for (const pseudo of [null, "::before", "::after"]) {
+      const st = getComputedStyle(el, pseudo);
+      if (pseudo && (st.content === "none" || st.content === "normal")) {
+        parts.push("-");
+        continue;
+      }
+      const shared = [st.backgroundColor, st.backgroundImage, st.boxShadow, st.borderBottomColor, st.borderBottomWidth, st.borderBottomStyle, st.color, st.textDecorationLine, st.opacity, st.transform];
+      parts.push((pseudo ? shared.concat([st.width, st.height]) : shared.concat([st.fontWeight])).join("|"));
+    }
+    return parts.join("#");
+  }
   function describeEl(el) {
     const id = el.id ? "#" + el.id : "";
     const cls = typeof el.className === "string" && el.className.trim()
@@ -277,24 +334,44 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
   const domA11yViolations = [];
   let activeBlurCount = 0;
 
-  const isDarkTheme = document.documentElement.getAttribute("data-theme") === "dark";
+  // Dark when the page says so (data-theme, Tailwind/shadcn .dark) or when the surface behind the content is dark.
+  const rootEl = document.documentElement;
+  const sheetEl = document.querySelector("[data-slot='sheet'], [data-slot='card'], main > section");
+  const canvasEl = sheetEl && sheetEl.parentElement ? sheetEl.parentElement : document.querySelector("main") || document.body;
+  const canvasBg = effectiveBg(canvasEl);
+  const isDarkTheme =
+    rootEl.getAttribute("data-theme") === "dark" ||
+    rootEl.classList.contains("dark") ||
+    document.body.classList.contains("dark") ||
+    luminance(canvasBg) < 0.2;
   const allEls = Array.from(document.querySelectorAll("*"));
 
-  // Check active focused element for inner-input outline colliding with wrapper box-shadow.
+  // Check active focused element for a visible inner-input outline colliding with wrapper box-shadow.
   const activeEl = document.activeElement;
   if (activeEl && activeEl !== document.body && activeEl.matches("input, textarea, select")) {
     const activeStyle = getComputedStyle(activeEl);
     const outW = Number.parseFloat(activeStyle.outlineWidth) || 0;
-    const hasOutline = outW > 0 && activeStyle.outlineStyle !== "none";
-    const wrapper = activeEl.closest("[data-slot='input-group'], .input-wrap, .shadow-input-wrap");
+    const outColor = toRgba(activeStyle.outlineColor);
+    const hasOutline = outW > 0 && activeStyle.outlineStyle !== "none" && outColor !== null && outColor.a > 0.01;
+    // The wrapper is a known input-group slot, or the nearest ancestor (up to 3 levels) that hugs the input's height.
+    const inputH = activeEl.getBoundingClientRect().height;
+    let wrapper = activeEl.closest("[data-slot='input-group'], .input-wrap, .shadow-input-wrap");
+    for (let up = activeEl.parentElement, depth = 0; !wrapper && up && up !== document.body && depth < 3; up = up.parentElement, depth++) {
+      if (up.getBoundingClientRect().height <= inputH + 24) {
+        const upStyle = getComputedStyle(up);
+        if (upStyle.boxShadow !== "none" || (upStyle.outlineStyle !== "none" && (Number.parseFloat(upStyle.outlineWidth) || 0) > 0)) wrapper = up;
+      }
+    }
     if (hasOutline && wrapper) {
       const wrapStyle = getComputedStyle(wrapper);
-      if (wrapStyle.boxShadow && wrapStyle.boxShadow !== "none") {
+      const wrapOutline = toRgba(wrapStyle.outlineColor);
+      const wrapPaintsOutline = wrapStyle.outlineStyle !== "none" && (Number.parseFloat(wrapStyle.outlineWidth) || 0) > 0 && wrapOutline !== null && wrapOutline.a > 0.01;
+      if ((wrapStyle.boxShadow && wrapStyle.boxShadow !== "none") || wrapPaintsOutline) {
         doubleFocusRings.push({
           selector: describeEl(activeEl),
           outline: activeStyle.outlineWidth + " " + activeStyle.outlineStyle + " " + activeStyle.outlineColor,
           wrapperSelector: describeEl(wrapper),
-          wrapperShadow: wrapStyle.boxShadow.slice(0, 90),
+          wrapperShadow: wrapStyle.boxShadow !== "none" ? wrapStyle.boxShadow.slice(0, 90) : "outline " + wrapStyle.outlineWidth + " " + wrapStyle.outlineColor,
         });
       }
     }
@@ -328,8 +405,6 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
     );
     const inactiveItem = items.find((item) => item !== activeItem);
     if (activeItem && inactiveItem) {
-      const aSt = getComputedStyle(activeItem);
-      const iSt = getComputedStyle(inactiveItem);
       const aRect = activeItem.getBoundingClientRect();
       const indicators = Array.from(
         group.querySelectorAll("[data-slot='segmented-thumb'], [data-slot='tabs-indicator'], [data-slot='active-pill']"),
@@ -349,12 +424,9 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
         const cy = r.top + r.height / 2;
         return cx >= aRect.left - 4 && cx <= aRect.right + 4 && cy >= aRect.top - 4 && cy <= aRect.bottom + 4;
       });
-      if (
-        indicators.length === 0 &&
-        aSt.backgroundColor === iSt.backgroundColor &&
-        aSt.boxShadow === iSt.boxShadow &&
-        aSt.borderBottomColor === iSt.borderBottomColor
-      ) {
+      // Indistinguishable only when the item and its ::before/::after paint identically (colour, underline, pill, weight).
+      if (indicators.length === 0 && visualSignature(activeItem) === visualSignature(inactiveItem)) {
+        const aSt = getComputedStyle(activeItem);
         indistinguishableActiveControls.push({
           groupSelector: describeEl(group),
           activeSelector: describeEl(activeItem),
@@ -418,7 +490,7 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
     if (/blur\\(\\s*[1-9]/i.test(bf)) activeBlurCount += 1;
 
     if (isDarkTheme && el.matches(".modal, .dialog, .drawer, .sheet, .popover, .flyout, [role='dialog']")) {
-      const bg = parseRgb(style.backgroundColor);
+      const bg = toRgba(style.backgroundColor);
       if (bg && bg.a > 0.7 && bg.r > 235 && bg.g > 235 && bg.b > 235) {
         darkWhiteOverlays.push({ selector: describeEl(el), backgroundColor: style.backgroundColor });
       }
@@ -426,16 +498,21 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
 
     if (el.tagName === "IMG") {
       if (!el.hasAttribute("alt")) missingAltImages.push(describeEl(el));
-      if (!el.complete || el.naturalWidth === 0) brokenImages.push(describeEl(el));
+      // Only a finished load with no pixels is broken; a lazy image not fetched yet is still incomplete.
+      if (el.complete && el.naturalWidth === 0) brokenImages.push(describeEl(el));
     }
 
     if (el.matches("button, a[href], input, select, textarea, [role='button'], [role='tab']")) {
-      const hit = effectiveHitSize(el);
-      const hitW = hit.width;
-      const hitH = hit.height;
-      const label = (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 32);
-      if (hitW < 44 || hitH < 44) {
-        smallTargets.push({ selector: describeEl(el), label, width: hitW, height: hitH });
+      const box = el.getBoundingClientRect();
+      // A 1px visually-hidden control is operated through its label; an inline link in running text is exempt (WCAG 2.5.8).
+      const isVisuallyHidden = box.width <= 1 || box.height <= 1;
+      const isInlineLink = el.tagName === "A" && style.display === "inline";
+      if (!isVisuallyHidden && !isInlineLink) {
+        const hit = effectiveHitSize(el);
+        const label = (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 32);
+        if (hit.width < 44 || hit.height < 44) {
+          smallTargets.push({ selector: describeEl(el), label, width: hit.width, height: hit.height });
+        }
       }
       if (el.tagName === "BUTTON") {
         const text = (el.textContent || "").trim();
@@ -452,7 +529,7 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
     }
     ownText = ownText.trim();
     if (ownText.length >= 2 && !el.closest("[aria-hidden='true']")) {
-      const fgRaw = parseRgb(style.color);
+      const fgRaw = toRgba(style.color);
       if (fgRaw && fgRaw.a > 0.05) {
         const bg = effectiveBg(el);
         const fg = fgRaw.a < 0.99 ? blendOver(fgRaw, bg) : fgRaw;
@@ -468,7 +545,7 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
             fontSizePx: Number(fontSizePx.toFixed(1)),
             fontWeight,
             fg: style.color,
-            bg: "rgb(" + Math.round(bg.r) + ", " + Math.round(bg.g) + ", " + Math.round(bg.b) + ")",
+            bg: rgbText(bg),
             ratio,
             required,
           });
@@ -479,19 +556,15 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
 
   let darkLuminance = null;
   if (isDarkTheme) {
-    const bodyBg = parseRgb(getComputedStyle(document.body).backgroundColor) || parseRgb(getComputedStyle(document.documentElement).backgroundColor);
-    const sheetEl = document.querySelector("[data-slot='sheet'], [data-slot='card'], main > section");
-    const sheetBg = sheetEl ? parseRgb(getComputedStyle(sheetEl).backgroundColor) : null;
-    if (bodyBg) {
-      const canvasAvg = Math.round((bodyBg.r + bodyBg.g + bodyBg.b) / 3);
-      const sheetAvg = sheetBg && sheetBg.a > 0.5 ? Math.round((sheetBg.r + sheetBg.g + sheetBg.b) / 3) : null;
-      darkLuminance = {
-        canvasRgb: "rgb(" + Math.round(bodyBg.r) + ", " + Math.round(bodyBg.g) + ", " + Math.round(bodyBg.b) + ")",
-        canvasAvg,
-        sheetRgb: sheetBg && sheetBg.a > 0.5 ? "rgb(" + Math.round(sheetBg.r) + ", " + Math.round(sheetBg.g) + ", " + Math.round(sheetBg.b) + ")" : null,
-        sheetDelta: sheetAvg === null ? null : sheetAvg - canvasAvg,
-      };
-    }
+    const canvasAvg = Math.round((canvasBg.r + canvasBg.g + canvasBg.b) / 3);
+    const sheetRaw = sheetEl ? toRgba(getComputedStyle(sheetEl).backgroundColor) : null;
+    const sheetBg = sheetRaw && sheetRaw.a > 0.5 ? blendOver(sheetRaw, canvasBg) : null;
+    darkLuminance = {
+      canvasRgb: rgbText(canvasBg),
+      canvasAvg,
+      sheetRgb: sheetBg ? rgbText(sheetBg) : null,
+      sheetDelta: sheetBg ? Math.round((sheetBg.r + sheetBg.g + sheetBg.b) / 3) - canvasAvg : null,
+    };
   }
 
   return {
@@ -522,8 +595,8 @@ function printHelp(): void {
     "  bun ux-runtime-eval.ts <capture.json> [options]",
     "",
     "Options:",
-    "  --collector                           Print browser page.evaluate() metrics collector snippet",
-    "  --profile <web|mobile|desktop|glass>  Target evaluation profile (default: web)",
+    "  --collector                           Print the collector; run it as page.evaluate(`(${src})()`)",
+    "  --profile <web|mobile|desktop|glass>  Report label (default: web); mobile touch targets follow each state's viewport width",
     "  -f, --format <text|json>              Output format (default: text)",
     "  --strict                              Exit 1 on warnings as well as errors",
     "  --skip-screenshot-fs                  Skip checking screenshot file existence on disk",
@@ -593,28 +666,28 @@ function parseArgs(argv: string[]): EvalOptions {
   return opts;
 }
 
-/** Appends a runtime evaluation finding. */
-function pushFinding(
-  findings: RuntimeFinding[],
-  ruleId: string,
-  severity: Severity,
-  state: string,
-  message: string,
-  fix: string,
-): void {
-  findings.push({ ruleId, severity, state, message, fix });
+/** Evaluates one captured viewport/theme state, one rule family at a time. */
+function evaluateState(ctx: StateContext): void {
+  checkCaptureCompleteness(ctx);
+  checkLayoutAndTargets(ctx);
+  checkAccessibilityContract(ctx);
+  checkMediaAndMaterials(ctx);
+  checkActiveStateAndMotion(ctx);
+  checkDarkTheme(ctx);
+  for (const errMsg of ctx.state.consoleErrors ?? []) {
+    ctx.findings.push({
+      ruleId: "RT-RUN-01",
+      severity: "error",
+      state: ctx.name,
+      message: `Browser console/runtime error: ${errMsg}`,
+      fix: "Resolve runtime JS error before shipping.",
+    });
+  }
 }
 
-/** Evaluates one captured viewport/theme state from ego-browser. */
-function evaluateState(
-  state: RuntimeStateCapture,
-  profile: RuntimeProfile,
-  skipScreenshotFs: boolean,
-  findings: RuntimeFinding[],
-): void {
-  const name = state.name || "default";
-
-  // Collector payload completeness: reject empty/uninvoked page.evaluate() metrics so silent false passes cannot occur.
+/** RT-META-01 / RT-EVID-01..03: the collector ran, and snapshot and screenshot evidence exist. */
+function checkCaptureCompleteness(ctx: StateContext): void {
+  const { state, name, findings } = ctx;
   const hasViewport =
     Boolean(state.viewport) &&
     typeof state.viewport.width === "number" &&
@@ -627,268 +700,237 @@ function evaluateState(
     typeof state.scrollWidth === "number" &&
     state.scrollWidth > 0;
   if (!hasViewport || !hasWidths || (state.theme !== "light" && state.theme !== "dark")) {
-    pushFinding(
-      findings,
-      "RT-META-01",
-      "error",
-      name,
-      "State capture is missing required browser collector metrics (viewport, clientWidth/scrollWidth, or theme). Likely page.evaluate() returned a function instead of invoking it.",
-      'Invoke the collector inside the browser via page.evaluate("(" + collectorSrc + ")()") and spread the returned metrics object.',
-    );
+    findings.push({
+      ruleId: "RT-META-01",
+      severity: "error",
+      state: name,
+      message:
+        "State capture is missing required browser collector metrics (viewport, clientWidth/scrollWidth, or theme). Likely page.evaluate() returned a function instead of invoking it.",
+      fix: 'Invoke the collector inside the browser via page.evaluate("(" + collectorSrc + ")()") and spread the returned metrics object.',
+    });
   }
   if (state.theme === "dark" && !state.darkLuminance) {
-    pushFinding(
-      findings,
-      "RT-META-01",
-      "warn",
-      name,
-      "Dark-theme state capture is missing darkLuminance metrics (canvas/sheet RGB).",
-      "Ensure the latest --collector snippet is invoked on an opaque dark body background so RT-THM-01/02 can validate dark luminance.",
-    );
+    findings.push({
+      ruleId: "RT-META-01",
+      severity: "warn",
+      state: name,
+      message: "Dark-theme state capture is missing darkLuminance metrics (canvas/sheet RGB).",
+      fix: "Re-capture with the current --collector snippet so RT-THM-01/02 can validate dark luminance.",
+    });
   }
 
-  // Evidence completeness: snapshot & screenshot must be non-empty when recorded.
   if (!state.snapshotText || state.snapshotText.trim() === "") {
-    pushFinding(
-      findings,
-      "RT-EVID-01",
-      "warn",
-      name,
-      "State capture is missing page.snapshot() accessibility tree text.",
-      "Capture and attach await page.snapshot() for semantic verification.",
-    );
+    findings.push({
+      ruleId: "RT-EVID-01",
+      severity: "warn",
+      state: name,
+      message: "State capture is missing page.snapshot() accessibility tree text.",
+      fix: "Capture and attach await page.snapshot() for semantic verification.",
+    });
   }
   if (!state.screenshotPath || state.screenshotPath.trim() === "") {
-    pushFinding(
-      findings,
-      "RT-EVID-02",
-      "warn",
-      name,
-      "State capture has no screenshotPath for visual inspection.",
-      "Save a PNG via await page.screenshot({ path: '/abs/path.png' }) and inspect it.",
-    );
-  } else if (!skipScreenshotFs) {
-    const absShot = resolve(state.screenshotPath);
-    if (!existsSync(absShot) || statSync(absShot).size === 0) {
-      pushFinding(
-        findings,
-        "RT-EVID-03",
-        "error",
-        name,
-        `Screenshot file missing or empty: ${state.screenshotPath}`,
-        "Re-capture the screenshot using an absolute path and verify the PNG is non-empty.",
-      );
-    }
+    findings.push({
+      ruleId: "RT-EVID-02",
+      severity: "warn",
+      state: name,
+      message: "State capture has no screenshotPath for visual inspection.",
+      fix: "Save a PNG via await page.screenshot({ path: '/abs/path.png' }) and inspect it.",
+    });
+    return;
   }
+  if (ctx.skipScreenshotFs) return;
+  // Relative paths are relative to the capture JSON, so the result does not depend on the caller's cwd.
+  const absShot = resolve(ctx.captureDir, state.screenshotPath);
+  if (!existsSync(absShot) || statSync(absShot).size === 0) {
+    findings.push({
+      ruleId: "RT-EVID-03",
+      severity: "error",
+      state: name,
+      message: `Screenshot file missing or empty: ${state.screenshotPath}`,
+      fix: "Re-capture the screenshot using an absolute path (or one relative to the capture JSON) and verify the PNG is non-empty.",
+    });
+  }
+}
 
-  // Horizontal overflow check.
+/** RT-LAY-01 overflow, RT-A11Y-02 WCAG 2.5.8 target size, and RT-ERG-01 mobile touch targets. */
+function checkLayoutAndTargets(ctx: StateContext): void {
+  const { state, name, findings } = ctx;
   if (state.scrollWidth > state.clientWidth + OVERFLOW_TOLERANCE_PX) {
-    pushFinding(
-      findings,
-      "RT-LAY-01",
-      "error",
-      name,
-      `Horizontal overflow detected (scrollWidth=${state.scrollWidth}px > clientWidth=${state.clientWidth}px).`,
-      "Fix overflowing child widths, add min-width: 0 on flex/grid children, and eliminate unintended horizontal scroll.",
-    );
+    findings.push({
+      ruleId: "RT-LAY-01",
+      severity: "error",
+      state: name,
+      message: `Horizontal overflow detected (scrollWidth=${state.scrollWidth}px > clientWidth=${state.clientWidth}px).`,
+      fix: "Fix overflowing child widths, add min-width: 0 on flex/grid children, and eliminate unintended horizontal scroll.",
+    });
   }
 
-  // WCAG 2.2 AA contrast check.
-  const lowContrast = state.lowContrast ?? [];
-  for (const sample of lowContrast) {
-    pushFinding(
-      findings,
-      "RT-A11Y-01",
-      "error",
-      name,
-      `Low text contrast ${sample.ratio}:1 (< ${sample.required}:1) on ${sample.selector} ("${sample.text}", fg=${sample.fg}, bg=${sample.bg}).`,
-      "Darken/lighten ink token or increase backing surface opacity so contrast meets WCAG 2.2 AA.",
-    );
-  }
-
-  // WCAG 2.2 SC 2.5.8 target size (< 24px error) and mobile ergonomic target (< 44px warn).
-  const smallTargets = state.smallTargets ?? [];
-  for (const target of smallTargets) {
+  for (const target of state.smallTargets ?? []) {
     if (target.width < WCAG_MIN_TARGET_PX || target.height < WCAG_MIN_TARGET_PX) {
-      pushFinding(
-        findings,
-        "RT-A11Y-02",
-        "error",
-        name,
-        `Interactive target ${target.selector} ("${target.label}") is ${target.width}x${target.height}px (< 24x24px WCAG 2.2 SC 2.5.8).`,
-        "Expand the control or add a >= 24px (44px on touch) decoupled hit area.",
-      );
-    } else if (
-      profile === "mobile" &&
-      (target.width < MOBILE_TOUCH_TARGET_PX || target.height < MOBILE_TOUCH_TARGET_PX)
-    ) {
-      pushFinding(
-        findings,
-        "RT-ERG-01",
-        "warn",
-        name,
-        `Mobile touch target ${target.selector} ("${target.label}") is ${target.width}x${target.height}px (< 44x44px touch guideline).`,
-        "Increase hit area to >= 44x44px via padding or pseudo-element hit proxy.",
-      );
+      findings.push({
+        ruleId: "RT-A11Y-02",
+        severity: "error",
+        state: name,
+        message: `Interactive target ${target.selector} ("${target.label}") is ${target.width}x${target.height}px (< 24x24px WCAG 2.2 SC 2.5.8).`,
+        fix: "Expand the control or add a >= 24px (44px on touch) decoupled hit area.",
+      });
+    } else if (ctx.isMobile && (target.width < MOBILE_TOUCH_TARGET_PX || target.height < MOBILE_TOUCH_TARGET_PX)) {
+      findings.push({
+        ruleId: "RT-ERG-01",
+        severity: "warn",
+        state: name,
+        message: `Mobile touch target ${target.selector} ("${target.label}") is ${target.width}x${target.height}px (< 44x44px touch guideline).`,
+        fix: "Increase hit area to >= 44x44px via padding or pseudo-element hit proxy.",
+      });
     }
   }
+}
 
-  // Unlabeled rendered icon buttons.
-  const unlabeled = state.unlabeledIconButtons ?? [];
-  for (const selector of unlabeled) {
-    pushFinding(
-      findings,
-      "RT-A11Y-03",
-      "error",
-      name,
-      `Visible icon-only button ${selector} has no accessible name.`,
-      'Add aria-label="..." or sr-only label text.',
-    );
+/** RT-A11Y-01 / 03 / 04 / 05 / 06 / 07: contrast, names, alt, focus occlusion, double rings, DOM ARIA contract. */
+function checkAccessibilityContract(ctx: StateContext): void {
+  const { state, name, findings } = ctx;
+  for (const sample of state.lowContrast ?? []) {
+    findings.push({
+      ruleId: "RT-A11Y-01",
+      severity: "error",
+      state: name,
+      message: `Low text contrast ${sample.ratio}:1 (< ${sample.required}:1) on ${sample.selector} ("${sample.text}", fg=${sample.fg}, bg=${sample.bg}).`,
+      fix: "Darken/lighten ink token or increase backing surface opacity so contrast meets WCAG 2.2 AA.",
+    });
   }
-
-  // Broken or missing-alt images.
-  for (const selector of state.brokenImages ?? []) {
-    pushFinding(
-      findings,
-      "RT-MED-01",
-      "error",
-      name,
-      `Broken image rendered (${selector}, naturalWidth === 0).`,
-      "Verify image path/asset bundling or provide a clean fallback state.",
-    );
+  for (const selector of state.unlabeledIconButtons ?? []) {
+    findings.push({
+      ruleId: "RT-A11Y-03",
+      severity: "error",
+      state: name,
+      message: `Visible icon-only button ${selector} has no accessible name.`,
+      fix: 'Add aria-label="..." or sr-only label text.',
+    });
   }
   for (const selector of state.missingAltImages ?? []) {
-    pushFinding(
-      findings,
-      "RT-A11Y-04",
-      "error",
-      name,
-      `Visible <img> ${selector} is missing alt attribute.`,
-      'Add meaningful alt="..." or alt="" for decorative images.',
-    );
+    findings.push({
+      ruleId: "RT-A11Y-04",
+      severity: "error",
+      state: name,
+      message: `Visible <img> ${selector} is missing alt attribute.`,
+      fix: 'Add meaningful alt="..." or alt="" for decorative images.',
+    });
   }
-
-  // Dark-mode pure-white overlay leak.
-  for (const leak of state.darkWhiteOverlays ?? []) {
-    pushFinding(
-      findings,
-      "RT-MAT-01",
-      "error",
-      name,
-      `Dark theme overlay ${leak.selector} rendered with bright white background (${leak.backgroundColor}).`,
-      "Bind modal/sheet/popover surfaces to semantic dark surface tokens.",
-    );
-  }
-
-  // Reduce Transparency verification: when active, zero backdrop blur layers should remain.
-  if (state.reducedTransparency === true && (state.activeBlurCount ?? 0) > 0) {
-    pushFinding(
-      findings,
-      "RT-MAT-02",
-      "error",
-      name,
-      `Reduce Transparency state still has ${state.activeBlurCount} active backdrop-filter blur element(s).`,
-      "Clear backdrop-filter across all glass layers under both [data-reduce-transparency='true'] and @media (prefers-reduced-transparency: reduce).",
-    );
-  }
-
-  // Focus occlusion check (WCAG 2.2 SC 2.4.11).
   if (state.focusObscured === true) {
-    pushFinding(
-      findings,
-      "RT-A11Y-05",
-      "error",
-      name,
-      "Keyboard-focused element is obscured by a sticky header/footer/overlay (WCAG 2.2 SC 2.4.11).",
-      "Add scroll-margin-top/bottom or adjust sticky container padding so focused elements stay unobstructed.",
-    );
+    findings.push({
+      ruleId: "RT-A11Y-05",
+      severity: "error",
+      state: name,
+      message: "Keyboard-focused element is obscured by a sticky header/footer/overlay (WCAG 2.2 SC 2.4.11).",
+      fix: "Add scroll-margin-top/bottom or adjust sticky container padding so focused elements stay unobstructed.",
+    });
   }
-
-  // Double focus/error ring collision check (inner <input> outline + wrapper box-shadow).
   for (const ring of state.doubleFocusRings ?? []) {
-    pushFinding(
-      findings,
-      "RT-A11Y-06",
-      "error",
-      name,
-      `Focused input ${ring.selector} renders outline (${ring.outline}) inside ${ring.wrapperSelector} which also paints box-shadow (${ring.wrapperShadow}).`,
-      "Wrap default :focus-visible inside @layer base and suppress inner input outline so the composite wrapper owns one clean focus/error state.",
-    );
+    findings.push({
+      ruleId: "RT-A11Y-06",
+      severity: "error",
+      state: name,
+      message: `Focused input ${ring.selector} renders outline (${ring.outline}) inside ${ring.wrapperSelector} which also paints a ring (${ring.wrapperShadow}).`,
+      fix: "Wrap default :focus-visible inside @layer base and suppress inner input outline so the composite wrapper owns one clean focus/error state.",
+    });
   }
-
-  // Active tab/radio visual differentiation check (catches dropped Tailwind v4 variants like active tab pill).
-  for (const ctrl of state.indistinguishableActiveControls ?? []) {
-    pushFinding(
-      findings,
-      "RT-ST-01",
-      "error",
-      name,
-      `Active control ${ctrl.activeSelector} in ${ctrl.groupSelector} has identical background (${ctrl.activeBg}) and shadow (${ctrl.activeShadow}) to inactive siblings with no visible indicator.`,
-      "Ensure the active tab/radio renders a lifted surface or sliding indicator (register @utility in Tailwind v4 or style [data-state='active']).",
-    );
-  }
-
-  // Runtime DOM ARIA & tabIndex contract violations.
   for (const viol of state.domA11yViolations ?? []) {
-    pushFinding(
-      findings,
-      "RT-A11Y-07",
-      "error",
-      name,
-      `DOM accessibility contract violation (${viol.kind}) on ${viol.selector}: ${viol.detail}.`,
-      "Follow WAI-ARIA APG: ban positive tabIndex, implement roving tabIndex (exactly one tabIndex=0 per tablist/radiogroup), keep ARIA IDREFs live, and use inert instead of aria-hidden on focusables.",
-    );
+    findings.push({
+      ruleId: "RT-A11Y-07",
+      severity: "error",
+      state: name,
+      message: `DOM accessibility contract violation (${viol.kind}) on ${viol.selector}: ${viol.detail}.`,
+      fix: "Follow WAI-ARIA APG: ban positive tabIndex, implement roving tabIndex (exactly one tabIndex=0 per tablist/radiogroup), keep ARIA IDREFs live, and use inert instead of aria-hidden on focusables.",
+    });
+  }
+}
+
+/** RT-MED-01 broken images, RT-MAT-01 dark white overlays, RT-MAT-02 blur left under Reduce Transparency. */
+function checkMediaAndMaterials(ctx: StateContext): void {
+  const { state, name, findings } = ctx;
+  for (const selector of state.brokenImages ?? []) {
+    findings.push({
+      ruleId: "RT-MED-01",
+      severity: "error",
+      state: name,
+      message: `Broken image rendered (${selector}, load finished with naturalWidth === 0).`,
+      fix: "Verify image path/asset bundling or provide a clean fallback state.",
+    });
+  }
+  for (const leak of state.darkWhiteOverlays ?? []) {
+    findings.push({
+      ruleId: "RT-MAT-01",
+      severity: "error",
+      state: name,
+      message: `Dark theme overlay ${leak.selector} rendered with bright white background (${leak.backgroundColor}).`,
+      fix: "Bind modal/sheet/popover surfaces to semantic dark surface tokens.",
+    });
+  }
+  if (state.reducedTransparency === true && (state.activeBlurCount ?? 0) > 0) {
+    findings.push({
+      ruleId: "RT-MAT-02",
+      severity: "error",
+      state: name,
+      message: `Reduce Transparency state still has ${state.activeBlurCount} active backdrop-filter blur element(s).`,
+      fix: "Clear backdrop-filter across all glass layers under both [data-reduce-transparency='true'] and @media (prefers-reduced-transparency: reduce).",
+    });
+  }
+}
+
+/** RT-ST-01 indistinguishable active tab/radio and RT-MOT-01 indicator travel (reported as not checked without motionChecks). */
+function checkActiveStateAndMotion(ctx: StateContext): void {
+  const { state, name, findings } = ctx;
+  for (const ctrl of state.indistinguishableActiveControls ?? []) {
+    findings.push({
+      ruleId: "RT-ST-01",
+      severity: "error",
+      state: name,
+      message: `Active control ${ctrl.activeSelector} in ${ctrl.groupSelector} paints identically to an inactive sibling (background ${ctrl.activeBg}, shadow ${ctrl.activeShadow}, colour, underline and pseudo-elements) with no visible indicator.`,
+      fix: "Ensure the active tab/radio renders a lifted surface or sliding indicator (register @utility in Tailwind v4 or style [data-state='active']).",
+    });
   }
 
-  // Optional live indicator motion verification.
-  for (const motion of state.motionChecks ?? []) {
+  const motionChecks = state.motionChecks ?? [];
+  if (motionChecks.length === 0) {
+    ctx.notChecked.push(`RT-MOT-01 not checked (state=${name}): no motionChecks`);
+    return;
+  }
+  for (const motion of motionChecks) {
     const threshold = motion.minExpectedPx ?? 10;
     if (Math.abs(motion.movedPx) < threshold) {
-      pushFinding(
-        findings,
-        "RT-MOT-01",
-        "warn",
-        name,
-        `Segmented/tab indicator for ${motion.control} moved ${motion.movedPx}px (< ${threshold}px expected).`,
-        "Use a GPU-composited sliding indicator (transform: translate3d or clip-path: inset) so selection change glides smoothly.",
-      );
+      findings.push({
+        ruleId: "RT-MOT-01",
+        severity: "warn",
+        state: name,
+        message: `Segmented/tab indicator for ${motion.control} moved ${motion.movedPx}px (< ${threshold}px expected).`,
+        fix: "Use a GPU-composited sliding indicator (transform: translate3d or clip-path: inset) so selection change glides smoothly.",
+      });
     }
   }
+}
 
-  // Dark-mode crushed pitch-black luminance floor check (Apple HIG / Material 3 / Clerk).
-  if (state.theme === "dark" && state.darkLuminance) {
-    if (state.darkLuminance.canvasAvg < 18) {
-      pushFinding(
-        findings,
-        "RT-THM-01",
-        "warn",
-        name,
-        `Dark canvas ${state.darkLuminance.canvasRgb} (avg=${state.darkLuminance.canvasAvg}) is overly crushed near pitch black (causes halation and swallows elevation shadows).`,
-        "Lift dark canvas to luminous tinted graphite (#15171E–#191C24, avg >= 20) with clear +5–8% surface elevation steps.",
-      );
-    }
-    if (state.darkLuminance.sheetDelta !== null && state.darkLuminance.sheetDelta < 8) {
-      pushFinding(
-        findings,
-        "RT-THM-02",
-        "warn",
-        name,
-        `Dark sheet ${state.darkLuminance.sheetRgb} lacks tonal separation from canvas ${state.darkLuminance.canvasRgb} (delta=${state.darkLuminance.sheetDelta} < 8).`,
-        "Increase elevated dark surface lightness step (e.g. canvas #171A21 -> sheet #21252F -> active thumb #2C3140) + subtle top inner highlight.",
-      );
-    }
+/** RT-THM-01 crushed pitch-black dark canvas and RT-THM-02 missing tonal step between canvas and sheet. */
+function checkDarkTheme(ctx: StateContext): void {
+  const { state, name, findings } = ctx;
+  const lum = state.darkLuminance;
+  if (state.theme !== "dark" || !lum) return;
+  if (lum.canvasAvg < 18) {
+    findings.push({
+      ruleId: "RT-THM-01",
+      severity: "warn",
+      state: name,
+      message: `Dark canvas ${lum.canvasRgb} (avg=${lum.canvasAvg}) is overly crushed near pitch black (causes halation and swallows elevation shadows).`,
+      fix: "Lift dark canvas to luminous tinted graphite (#15171E–#191C24, avg >= 20) with clear +5–8% surface elevation steps.",
+    });
   }
-
-  // Runtime console errors.
-  for (const errMsg of state.consoleErrors ?? []) {
-    pushFinding(
-      findings,
-      "RT-RUN-01",
-      "error",
-      name,
-      `Browser console/runtime error: ${errMsg}`,
-      "Resolve runtime JS error before shipping.",
-    );
+  if (lum.sheetDelta !== null && lum.sheetDelta < 8) {
+    findings.push({
+      ruleId: "RT-THM-02",
+      severity: "warn",
+      state: name,
+      message: `Dark sheet ${lum.sheetRgb} lacks tonal separation from canvas ${lum.canvasRgb} (delta=${lum.sheetDelta} < 8).`,
+      fix: "Increase elevated dark surface lightness step (e.g. canvas #171A21 -> sheet #21252F -> active thumb #2C3140) + subtle top inner highlight.",
+    });
   }
 }
 
@@ -907,6 +949,13 @@ function formatTextReport(report: RuntimeReport): string {
       const tag = item.severity === "error" ? "ERROR" : "WARN ";
       lines.push(`[${tag}] state=${item.state} [${item.ruleId}] ${item.message}`);
       lines.push(`        fix: ${item.fix}`);
+    }
+  }
+  if (report.notChecked.length > 0) {
+    lines.push("");
+    lines.push("Not checked (no input in this capture):");
+    for (const note of report.notChecked) {
+      lines.push(`- ${note}`);
     }
   }
   return lines.join("\n");
@@ -951,8 +1000,17 @@ function main(): number {
   }
 
   const findings: RuntimeFinding[] = [];
+  const notChecked: string[] = [];
   for (const state of bundle.states) {
-    evaluateState(state, opts.profile, opts.skipScreenshotFs, findings);
+    evaluateState({
+      state,
+      name: state.name || "default",
+      isMobile: typeof state.viewport?.width === "number" && state.viewport.width < MOBILE_MAX_VIEWPORT_PX,
+      captureDir: dirname(fullPath),
+      skipScreenshotFs: opts.skipScreenshotFs,
+      findings,
+      notChecked,
+    });
   }
 
   let errors = 0;
@@ -971,6 +1029,7 @@ function main(): number {
     warnings,
     verdict: failed ? "FAIL" : "PASS",
     findings,
+    notChecked,
   };
 
   if (opts.format === "json") {

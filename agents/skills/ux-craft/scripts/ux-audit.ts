@@ -48,12 +48,48 @@ interface Finding {
 
 /** Opening HTML/JSX tag parsed by the character-level scanner. */
 interface OpeningTag {
+  /** Tag name as written: lowercase is an intrinsic element, PascalCase a component. */
   tag: string;
   line: number;
   openStart: number;
   openEnd: number;
+  /** Index where the matching closing tag starts; -1 when self-closing, void, or never closed. */
+  innerEnd: number;
   attrs: string;
   selfClosing: boolean;
+}
+
+/** Closing `</tag>` found by the scanner, used to pair elements and to mask markup. */
+interface ClosingTag {
+  tag: string;
+  start: number;
+  end: number;
+}
+
+/** Result of one markup scan: opening tags (paired with their closers) and closing tags. */
+interface TagScan {
+  tags: OpeningTag[];
+  closes: ClosingTag[];
+}
+
+/** One CSS block (`header { body }`), nested rules and at-rules included. */
+interface CssRule {
+  /** Selector or at-rule prelude, trimmed. */
+  header: string;
+  /** 1-based line of the header's first character. */
+  line: number;
+  /** 1-based line of the closing brace. */
+  endLine: number;
+  /** Text between the braces, nested blocks included. */
+  body: string;
+  /** Headers of the enclosing blocks, outermost first. */
+  ancestors: string[];
+}
+
+/** A CSS block whose closing brace the scanner has not reached yet. */
+interface OpenCssRule {
+  rule: CssRule;
+  bodyStart: number;
 }
 
 /** Pre-processed views of a single source file preserving 1-based line numbers. */
@@ -62,13 +98,17 @@ interface ParsedFile {
   displayPath: string;
   ext: string;
   isHtmlLike: boolean;
+  isStyleOnly: boolean;
   isMarkupCapable: boolean;
   isStyleCapable: boolean;
   codeOnly: string;
   cssView: string;
   markupView: string;
+  /** markupView with every opening and closing tag masked: visible text (and, in JSX files, script code). */
+  textView: string;
   scriptView: string;
   tags: OpeningTag[];
+  cssRules: CssRule[];
 }
 
 /** Cross-file signals aggregated during Pass 1 for Pass 2 project-level checks. */
@@ -103,6 +143,10 @@ interface ProjectSignals {
   hasTailwindV4: boolean;
   tw4PlainClasses: Set<string>;
   tw4Utilities: Set<string>;
+  /** Literal `id="..."` values across every scanned markup file. */
+  staticIds: Set<string>;
+  /** True when any scanned markup builds ids at runtime, so a missing literal id proves nothing. */
+  hasDynamicIds: boolean;
 }
 
 /** Structured JSON report shape. */
@@ -145,20 +189,8 @@ const SKIP_DIRS = new Set([
   "vendor",
 ]);
 
-/** HTML/JSX tags tracked by the character-level opening tag scanner. */
-const AUDITED_TAGS = new Set([
-  "div",
-  "span",
-  "button",
-  "img",
-  "meta",
-  "input",
-  "textarea",
-  "h1",
-  "h2",
-  "h3",
-  "a",
-]);
+/** Intrinsic elements that take keyboard focus by default (`a` only with `href`, `input` unless hidden). */
+const NATIVE_FOCUSABLE_TAGS = new Set(["button", "input", "select", "textarea", "summary", "a"]);
 
 /** Allowed `--profile` values. */
 const VALID_PROFILES = new Set<string>(["auto", "web", "mobile", "desktop", "glass"]);
@@ -184,23 +216,45 @@ const FABRICATED_OR_FAKE_ISLAND_RE =
 
 /** Implementation/physics terms that should not leak into user-facing titles or buttons. */
 const PHYSICS_JARGON_RE =
-  /(?:Snell|斯涅尔|菲涅尔|IOR\s*1\.|3D\s*液态玻璃|日光\s*Mica|恒容拉伸比|光枢)/i;
+  /(?:Snell|斯涅尔|菲涅尔|IOR\s*1\.|3D\s*液态玻璃|3D\s*Liquid\s*Glass|日光\s*Mica|恒容拉伸比|光枢)/i;
 
-/** Internal design-spec / rubric terms that should never appear in user-facing UI copy. */
+/**
+ * Internal design-spec / rubric terms that should never appear in user-facing UI copy (SKILL.md pillar 6).
+ * Latin terms must stand alone, so `--shadow-first` tokens and identifiers like `WCAG_MIN` do not match.
+ */
 const META_SPEC_COPY_RE =
-  /(?:Shadow-First|无彩色渐变背景|不预禁用|防抖校验|零\s*CLS|Archetype\s+\d)/i;
+  /(?<![\w-])(?:Shadow-First|WCAG|IOR|Snell|Mica|3D\s*Liquid\s*Glass|Archetype\s+\d)(?![\w-])|无彩色渐变背景|不预禁用|防抖校验|零\s*CLS/i;
 
-/** Zero-blur solid spread shadow acting as a disguised hard border (e.g. `0 0 0 1px rgba(..., 0.13)` or `0 0 0 1.5px var(--accent)`). */
-const FAKE_BORDER_SHADOW_RE =
-  /0(?:px)?\s+0(?:px)?\s+0(?:px)?\s+(?:1(?:\.5)?|2)px\s+(?:var\(--(?:accent|danger|primary)\)|rgba\(\s*(?:\d+\s*,\s*){3}(?:0?\.(?:1[0-9]|[2-9]\d?)|1(?:\.0+)?)\s*\)|#[0-9a-f]{3,8}\b)/i;
+/** Zero-offset, zero-blur 1/1.5/2px spread shadow and its colour token: a hard border disguised as a shadow. */
+const ZERO_BLUR_SPREAD_RE =
+  /(?<![\d.])0(?:px)?\s+0(?:px)?\s+0(?:px)?\s+(?:1(?:\.5)?|2)px\s+([a-z-]+\((?:[^()]|\([^()]*\))*\)|#[0-9a-f]{3,8}\b|[a-z]+)/gi;
 
-/** Boolean data-* attribute assigned literal `"false"` (pitfall: CSS `[data-*]` still matches). */
+/** Rule headers in which a zero-blur ring is a legitimate focus indicator or forced-colors border. */
+const FOCUS_CONTEXT_RE = /:focus(?:-visible|-within)?\b|focus-ring|forced-colors/i;
+
+/** Boolean data-* attribute assigned literal `"false"` in markup (pitfall: CSS `[data-*]` still matches). */
 const DATA_BOOL_FALSE_RE =
   /\bdata-(?:invalid|disabled|open|checked|active|selected|loading|error)\s*=\s*(?:["']false["']|\{\s*false\s*\})/i;
 
-/** Tailwind v4 state/interaction variant applied to a single class token. */
+/** Boolean data-* attribute set to `"false"` from script (`el.dataset.x = "false"` or `setAttribute("data-x", "false")`). */
+const DATASET_FALSE_RE =
+  /\.dataset\.(?:invalid|disabled|open|checked|active|selected|loading|error)\s*=(?!=)\s*(?:["']false["']|false\b)|setAttribute\(\s*["']data-(?:invalid|disabled|open|checked|active|selected|loading|error)["']\s*,\s*(?:["']false["']|false\b)/i;
+
+/**
+ * Tailwind v4 variant chain (`hover:`, `md:`, `data-[state=active]:`, `aria-selected:`, `group-data-[x]:`,
+ * `[&_p]:`, `@md:`, ...) applied to one class token. Group 2 is the class the variant targets.
+ */
 const TW_VARIANT_CLASS_RE =
-  /\b(?:data-\[[^\]]+\]|aria-\[[^\]]+\]|hover|focus|focus-visible|focus-within|active|disabled|group-hover|peer-focus):([a-z][a-z0-9-]+)\b/g;
+  /(?<![^\s"'`{(,])((?:(?:[a-z0-9@*-]+(?:\[[^\]\s]*\])?|\[[^\]\s]+\])(?:\/[\w-]+)?:)+)!?([a-z][a-z0-9-]*)(?![\w-])/g;
+
+/** Literal `id="..."` attribute (not `data-id`, `:id`, or `v-bind:id`). */
+const STATIC_ID_RE = /(?<![\w:.-])id\s*=\s*["']([^"'\s{}$]+)["']/g;
+
+/** Runtime-built ids in markup: Vue/Svelte bindings, JSX expressions, or interpolated values. */
+const DYNAMIC_ID_RE = /(?<![\w-])(?::id|v-bind:id)\s*=|(?<![\w:.-])id\s*=\s*(?:\{|["'][^"']*[{$])/;
+
+/** Ids assigned from inline `<script>` in an HTML-like document. */
+const DYNAMIC_ID_SCRIPT_RE = /\.id\s*=(?!=)|setAttribute\(\s*["']id["']/;
 
 /** Closed-source OS font names checked only under `--license-strict`. */
 const CLOSED_SOURCE_FONT_RE =
@@ -219,9 +273,12 @@ const THICK_BEVEL_RE = /inset\s+0\s+1[2-9]px\s+2\dpx|inset\s+0\s+[2-9]\dpx/i;
 const HIGH_SAT_RADIAL_RE =
   /radial-gradient\([^;\n]*rgba\(\s*(?:[0-9]{1,3}\s*,\s*){3}0?\.(?:[5-9]\d?)\s*\)/i;
 
-/** Raw user input or unescaped template interpolation assigned to innerHTML / dangerouslySetInnerHTML. */
+/**
+ * Raw user input or unescaped template interpolation assigned to innerHTML / dangerouslySetInnerHTML.
+ * Matched over the whole script view, so a formatter-wrapped `dangerouslySetInnerHTML={{\n __html: x }}` is caught.
+ */
 const UNSAFE_HTML_RE =
-  /\.innerHTML\s*(?:\+?=)\s*(?:[^;]*(?:\bvalue\b|\bquery\b|\binput\b|\braw\b|\bprompt\b|location\.)|`[^`]*\$\{(?!\s*(?:escHtml|escapeHtml|sanitize|DOMPurify\.sanitize|Number|parseInt)\s*\())|dangerouslySetInnerHTML\s*=\s*\{\{\s*__html\s*:\s*(?!\s*(?:escHtml|escapeHtml|sanitize|DOMPurify\.sanitize)\s*\()/i;
+  /\.innerHTML\s*\+?=(?!=)\s*(?:[^;\n]*(?:\bvalue\b|\bquery\b|\binput\b|\braw\b|\bprompt\b|location\.)|`[^`]*\$\{(?!\s*(?:escHtml|escapeHtml|sanitize|DOMPurify\.sanitize|Number|parseInt)\s*\())|dangerouslySetInnerHTML\s*=\s*\{\{\s*__html\s*:\s*(?!\s*(?:escHtml|escapeHtml|sanitize|DOMPurify\.sanitize)\s*\()/gi;
 
 /** Prints CLI usage text to stdout. */
 function printHelp(): void {
@@ -348,6 +405,15 @@ function maskPreserveLines(segment: string): string {
   return segment.replace(/[^\r\n]/g, " ");
 }
 
+/** 1-based line number of a character index. */
+function lineAt(text: string, index: number): number {
+  let line = 1;
+  for (let i = 0; i < index; i++) {
+    if (text.charCodeAt(i) === 10) line += 1;
+  }
+  return line;
+}
+
 /** Strips block comments (`/* ... *\/`) and safe line comments (`// ...`) outside quotes while preserving lines. */
 function stripScriptCommentsPreserveLines(src: string): string {
   const out: string[] = [];
@@ -431,13 +497,59 @@ function maskTagBlocksPreserveLines(src: string, tagName: "script" | "style"): s
   return src.replace(re, maskPreserveLines);
 }
 
+/** Reads a tag name (`[A-Za-z][A-Za-z0-9-]*`) starting at `start`; returns its end index (equal to start when none). */
+function readTagNameEnd(markup: string, start: number): number {
+  if (start >= markup.length || !/[a-zA-Z]/.test(markup[start])) return start;
+  let end = start + 1;
+  while (end < markup.length && /[a-zA-Z0-9-]/.test(markup[end])) {
+    end += 1;
+  }
+  return end;
+}
+
 /**
- * Character-level scanner for HTML/JSX opening tags.
- * Respects string quotes and `{ ... }` JSX expression braces so arrow functions (`=>`)
- * inside attributes never prematurely close a tag.
+ * Finds the `>` that closes an opening tag whose name ends at `from`, skipping quoted strings and
+ * `{ ... }` JSX expressions so arrow functions (`=>`) inside attributes never close the tag early.
+ * Returns -1 when no closer appears within 4000 characters.
  */
-function scanOpeningTags(markup: string): OpeningTag[] {
+function findOpeningTagEnd(markup: string, from: number): number {
+  const limit = Math.min(markup.length, from + 4000);
+  let quote = "";
+  let braceDepth = 0;
+  let cursor = from;
+
+  while (cursor < limit) {
+    const c = markup[cursor];
+    if (quote !== "") {
+      if (c === "\\" && cursor + 1 < limit) {
+        cursor += 2;
+        continue;
+      }
+      if (c === quote) quote = "";
+      cursor += 1;
+      continue;
+    }
+    if (c === "'" || c === '"' || c === "`") {
+      quote = c;
+    } else if (c === "{") {
+      braceDepth += 1;
+    } else if (c === "}" && braceDepth > 0) {
+      braceDepth -= 1;
+    } else if (c === ">" && braceDepth === 0) {
+      return cursor;
+    }
+    cursor += 1;
+  }
+  return -1;
+}
+
+/**
+ * Character-level scanner for HTML/JSX opening and closing tags of every element and component.
+ * Opening tags are then paired with their closers so element extents (`innerEnd`) are known.
+ */
+function scanTags(markup: string): TagScan {
   const tags: OpeningTag[] = [];
+  const closes: ClosingTag[] = [];
   let line = 1;
   let i = 0;
 
@@ -453,89 +565,159 @@ function scanOpeningTags(markup: string): OpeningTag[] {
       continue;
     }
 
-    const nameStart = i + 1;
-    let nameEnd = nameStart;
-    while (nameEnd < markup.length && /[a-zA-Z0-9-]/.test(markup[nameEnd])) {
-      nameEnd += 1;
-    }
-
-    const rawName = markup.slice(nameStart, nameEnd);
-    const lowerName = rawName.toLowerCase();
-    const afterName = nameEnd < markup.length ? markup[nameEnd] : "";
-    const validBoundary = afterName === "" || /[\s/>]/.test(afterName);
-
-    if (!validBoundary || !AUDITED_TAGS.has(lowerName) || rawName !== lowerName) {
+    if (markup[i + 1] === "/") {
+      const closeNameEnd = readTagNameEnd(markup, i + 2);
+      const closer = /^\s*>/.exec(markup.slice(closeNameEnd, closeNameEnd + 64));
+      if (closeNameEnd > i + 2 && closer) {
+        const end = closeNameEnd + closer[0].length;
+        closes.push({ tag: markup.slice(i + 2, closeNameEnd), start: i, end });
+        i = end;
+        continue;
+      }
       i += 1;
       continue;
     }
 
-    const startLine = line;
-    let cursor = nameEnd;
-    let quote = "";
-    let braceDepth = 0;
-    let closedAt = -1;
-    const limit = Math.min(markup.length, i + 4000);
-
-    while (cursor < limit) {
-      const c = markup[cursor];
-      if (quote !== "") {
-        if (c === "\\" && cursor + 1 < limit) {
-          cursor += 2;
-          continue;
-        }
-        if (c === quote) quote = "";
-        cursor += 1;
-        continue;
-      }
-      if (c === "'" || c === '"' || c === "`") {
-        quote = c;
-        cursor += 1;
-        continue;
-      }
-      if (c === "{") {
-        braceDepth += 1;
-        cursor += 1;
-        continue;
-      }
-      if (c === "}" && braceDepth > 0) {
-        braceDepth -= 1;
-        cursor += 1;
-        continue;
-      }
-      if (c === ">" && braceDepth === 0) {
-        closedAt = cursor;
-        break;
-      }
-      cursor += 1;
+    const nameEnd = readTagNameEnd(markup, i + 1);
+    const afterName = nameEnd < markup.length ? markup[nameEnd] : "";
+    if (nameEnd === i + 1 || !(afterName === "" || /[\s/>]/.test(afterName))) {
+      i += 1;
+      continue;
     }
 
+    const closedAt = findOpeningTagEnd(markup, nameEnd);
     if (closedAt === -1) {
       i += 1;
       continue;
     }
 
-    const rawAttrs = markup.slice(nameEnd, closedAt);
-    const trimmedAttrs = rawAttrs.trim();
+    const trimmedAttrs = markup.slice(nameEnd, closedAt).trim();
     const selfClosing = trimmedAttrs.endsWith("/");
-    const attrs = selfClosing ? trimmedAttrs.slice(0, -1).trim() : trimmedAttrs;
-
     tags.push({
-      tag: lowerName,
-      line: startLine,
+      tag: markup.slice(i + 1, nameEnd),
+      line,
       openStart: i,
       openEnd: closedAt + 1,
-      attrs,
+      innerEnd: -1,
+      attrs: selfClosing ? trimmedAttrs.slice(0, -1).trim() : trimmedAttrs,
       selfClosing,
     });
 
-    // Advance outer cursor only past `<tag` so nested tags inside JSX expressions still scan.
+    // Advance only past `<tag` so tags nested inside JSX attribute expressions still scan.
     i = nameEnd;
   }
 
-  return tags;
+  pairClosingTags(tags, closes);
+  return { tags, closes };
 }
 
-/** Reads and pre-processes a file into comment-stripped style/markup/script views and parsed tags. */
+/** Sets `innerEnd` on every opening tag that a later closing tag of the same name closes (nesting aware). */
+function pairClosingTags(tags: OpeningTag[], closes: ClosingTag[]): void {
+  const stack: OpeningTag[] = [];
+  let c = 0;
+  for (let t = 0; t <= tags.length; t++) {
+    const nextOpen = t < tags.length ? tags[t].openStart : Number.POSITIVE_INFINITY;
+    while (c < closes.length && closes[c].start < nextOpen) {
+      closeInnermost(stack, closes[c]);
+      c += 1;
+    }
+    if (t < tags.length && !tags[t].selfClosing) stack.push(tags[t]);
+  }
+}
+
+/** Closes the innermost open element named like `close`, dropping unclosed (void) elements above it. */
+function closeInnermost(stack: OpeningTag[], close: ClosingTag): void {
+  for (let s = stack.length - 1; s >= 0; s--) {
+    if (stack[s].tag !== close.tag) continue;
+    if (stack[s].openEnd <= close.start) stack[s].innerEnd = close.start;
+    stack.length = s;
+    return;
+  }
+}
+
+/** Masks every opening and closing tag so only text content (and script code in JSX files) remains. */
+function maskTagMarkup(markup: string, scan: TagScan): string {
+  const chars = markup.split("");
+  for (const tag of scan.tags) maskRange(chars, tag.openStart, tag.openEnd);
+  for (const close of scan.closes) maskRange(chars, close.start, close.end);
+  return chars.join("");
+}
+
+/** Replaces the characters in [start, end) with spaces, keeping line breaks. */
+function maskRange(chars: string[], start: number, end: number): void {
+  for (let i = start; i < end && i < chars.length; i++) {
+    if (chars[i] !== "\n" && chars[i] !== "\r") chars[i] = " ";
+  }
+}
+
+/**
+ * Linear CSS block scanner: returns every `{ ... }` block in source order with its header, the line of
+ * the header's first character, and the headers enclosing it (for `@layer` / `@utility` / focus context).
+ */
+function scanCssRules(css: string): CssRule[] {
+  const rules: CssRule[] = [];
+  const open: OpenCssRule[] = [];
+  let line = 1;
+  let headerStart = 0;
+  // 0 until the current header's first non-whitespace character is seen.
+  let headerLine = 0;
+  let quote = "";
+
+  for (let i = 0; i < css.length; i++) {
+    const ch = css[i];
+    if (ch === "\n") line += 1;
+
+    if (quote !== "") {
+      if (ch === "\\" && i + 1 < css.length) {
+        if (css[i + 1] === "\n") line += 1;
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = "";
+      continue;
+    }
+
+    if (ch === ";") {
+      headerStart = i + 1;
+      headerLine = 0;
+      continue;
+    }
+    if (ch === "{") {
+      const rule: CssRule = {
+        header: css.slice(headerStart, i).trim(),
+        line: headerLine === 0 ? line : headerLine,
+        endLine: line,
+        body: "",
+        ancestors: open.map((entry) => entry.rule.header),
+      };
+      rules.push(rule);
+      open.push({ rule, bodyStart: i + 1 });
+      headerStart = i + 1;
+      headerLine = 0;
+      continue;
+    }
+    if (ch === "}") {
+      const closed = open.pop();
+      if (closed) {
+        closed.rule.body = css.slice(closed.bodyStart, i);
+        closed.rule.endLine = line;
+      }
+      headerStart = i + 1;
+      headerLine = 0;
+      continue;
+    }
+    if (ch === "'" || ch === '"') quote = ch;
+    if (headerLine === 0 && ch !== " " && ch !== "\t" && ch !== "\n" && ch !== "\r") headerLine = line;
+  }
+
+  for (const unclosed of open) {
+    unclosed.rule.body = css.slice(unclosed.bodyStart);
+    unclosed.rule.endLine = line;
+  }
+  return rules;
+}
+
+/** Reads and pre-processes a file into comment-stripped style/markup/text/script views, tags, and CSS blocks. */
 function parseSourceFile(fullPath: string): ParsedFile {
   const ext = extname(fullPath).toLowerCase();
   const raw = readFileSync(fullPath, "utf8");
@@ -577,20 +759,23 @@ function parseSourceFile(fullPath: string): ParsedFile {
     }
   }
 
-  const tags = isMarkupCapable ? scanOpeningTags(markupView) : [];
+  const scan: TagScan = isMarkupCapable ? scanTags(markupView) : { tags: [], closes: [] };
 
   return {
     fullPath,
     displayPath,
     ext,
     isHtmlLike,
+    isStyleOnly,
     isMarkupCapable,
     isStyleCapable,
     codeOnly,
     cssView,
     markupView,
+    textView: isMarkupCapable ? maskTagMarkup(markupView, scan) : "",
     scriptView,
-    tags,
+    tags: scan.tags,
+    cssRules: isStyleCapable && /\S/.test(cssView) ? scanCssRules(cssView) : [],
   };
 }
 
@@ -627,6 +812,8 @@ function createInitialSignals(): ProjectSignals {
     hasTailwindV4: false,
     tw4PlainClasses: new Set<string>(),
     tw4Utilities: new Set<string>(),
+    staticIds: new Set<string>(),
+    hasDynamicIds: false,
   };
 }
 
@@ -634,7 +821,7 @@ function createInitialSignals(): ProjectSignals {
 function collectFileSignals(file: ParsedFile, signals: ProjectSignals): void {
   signals.fileCount += 1;
   if (file.isHtmlLike) signals.hasHtml = true;
-  if (file.ext === ".css" || file.ext === ".scss" || (file.isHtmlLike && /\S/.test(file.cssView))) {
+  if (file.isStyleOnly || (file.isHtmlLike && /\S/.test(file.cssView))) {
     signals.hasStyle = true;
   }
 
@@ -677,7 +864,11 @@ function collectFileSignals(file: ParsedFile, signals: ProjectSignals): void {
   if (/(?:^|[;{\s])(?:transition|animation)\s*:|@keyframes\b|\b(?:animate-|transition-)/i.test(all)) {
     signals.hasCssMotion = true;
   }
-  if (/prefers-reduced-motion|motion-reduce:/i.test(css) || /motion-reduce:/i.test(file.markupView)) {
+  // `motion-safe:` gates motion behind prefers-reduced-motion: no-preference, so it counts as handling it.
+  if (
+    /prefers-reduced-motion|motion-reduce:|motion-safe:/i.test(css) ||
+    /motion-reduce:|motion-safe:/i.test(file.markupView)
+  ) {
     signals.hasCssReducedMotion = true;
   }
   if (/\brequestAnimationFrame\s*\(/i.test(script)) {
@@ -716,7 +907,8 @@ function collectFileSignals(file: ParsedFile, signals: ProjectSignals): void {
   if (/:active\b|\bactive:/i.test(all)) {
     signals.hasActiveFeedback = true;
   }
-  if (/(?:kpi|metric|timer|countdown|clock|price|stat|hero-num|h-num|hrsR)/i.test(all)) {
+  // Whole words only: `stat` must not match `useState`, `status`, or `data-[state=...]`.
+  if (/\b(?:kpis?|metrics?|timers?|countdown|clock|prices?|stats?|hero-num|h-num|hrsR)\b/i.test(all)) {
     signals.hasNumericUi = true;
   }
   if (/tabular-nums|font-feature-settings\s*:[^;]*["']tnum["']/i.test(all)) {
@@ -725,32 +917,39 @@ function collectFileSignals(file: ParsedFile, signals: ProjectSignals): void {
   if (/@import\s+["']tailwindcss["']/.test(css)) {
     signals.hasTailwindV4 = true;
   }
-  if (file.isStyleCapable && /\S/.test(css)) {
-    collectCssClassInventory(css, signals.tw4PlainClasses, signals.tw4Utilities);
+  collectCssClassInventory(file.cssRules, signals.tw4PlainClasses, signals.tw4Utilities);
+  if (file.isMarkupCapable) {
+    collectStaticIds(file.markupView, signals.staticIds);
+    if (DYNAMIC_ID_RE.test(file.markupView) || (file.isHtmlLike && DYNAMIC_ID_SCRIPT_RE.test(script))) {
+      signals.hasDynamicIds = true;
+    }
   }
 }
 
 /** Collects plain `.class-name` selectors and `@utility name` declarations for Tailwind v4 variant verification. */
 function collectCssClassInventory(
-  css: string,
+  rules: CssRule[],
   plainClasses: Set<string>,
   utilities: Set<string>,
 ): void {
-  const utilRe = /@utility\s+([a-z][a-z0-9-]*)\b/gi;
-  let utilMatch = utilRe.exec(css);
-  while (utilMatch !== null) {
-    utilities.add(utilMatch[1]);
-    utilMatch = utilRe.exec(css);
-  }
-
-  const blocks = scanCssBlocks(css);
-  for (const block of blocks) {
-    const classRe = /(?:^|[\s,+~>(])\.([a-z][a-z0-9-]*)(?=[\s.:#[,>+~)]|$)/gi;
-    let clsMatch = classRe.exec(block.selector);
-    while (clsMatch !== null) {
-      plainClasses.add(clsMatch[1]);
-      clsMatch = classRe.exec(block.selector);
+  for (const rule of rules) {
+    const utility = /^@utility\s+([a-z][a-z0-9-]*)/i.exec(rule.header);
+    if (utility) {
+      utilities.add(utility[1]);
+      continue;
     }
+    if (rule.header.startsWith("@")) continue;
+    const classRe = /(?:^|[\s,+~>(])\.([a-z][a-z0-9-]*)(?=[\s.:#[,>+~)]|$)/gi;
+    for (const clsMatch of rule.header.matchAll(classRe)) {
+      plainClasses.add(clsMatch[1]);
+    }
+  }
+}
+
+/** Collects every literal `id="..."` value from one markup view. */
+function collectStaticIds(markup: string, ids: Set<string>): void {
+  for (const match of markup.matchAll(STATIC_ID_RE)) {
+    ids.add(match[1]);
   }
 }
 
@@ -762,501 +961,338 @@ function resolveProfile(requested: AuditProfile, signals: ProjectSignals): Resol
   return "web";
 }
 
-/** Pushes a finding into the output list. */
-function recordFinding(
-  findings: Finding[],
-  ruleId: string,
-  severity: Severity,
-  category: string,
-  file: string,
-  line: number | null,
-  message: string,
-  fix: string,
-): void {
-  findings.push({ ruleId, severity, category, file, line, message, fix });
+/** Returns the attribute text with every quoted value emptied, so only attribute names and JSX expressions remain. */
+function attrNameText(attrs: string): string {
+  return attrs.replace(/"[^"]*"|'[^']*'|`[^`]*`/g, '""');
 }
 
-/** Extracts text inside `<tag>...</tag>` up to the first matching closing tag, or empty string. */
+/** True when a boolean attribute such as `disabled` or `inert` is present and not bound to `{false}`. */
+function hasBooleanAttr(attrs: string, name: string): boolean {
+  const re = new RegExp(`(?:^|\\s)${name}(?![\\w-])(?!\\s*=\\s*\\{\\s*false\\s*\\})`, "i");
+  return re.test(attrNameText(attrs));
+}
+
+/** True when the tag sets `aria-hidden="true"`, `aria-hidden={true}`, or bare JSX `aria-hidden`. */
+function isAriaHidden(attrs: string): boolean {
+  return /(?:^|\s)aria-hidden(?:\s*=\s*(?:["']true["']|\{\s*true\s*\})|(?=\s|$))/i.test(attrs);
+}
+
+/** Literal `tabindex` / `tabIndex` value of a tag, or null when absent or computed. */
+function readTabIndex(attrs: string): number | null {
+  const match = /(?:^|\s)tabindex\s*=\s*(?:["']\s*(-?\d+)\s*["']|\{\s*(-?\d+)\s*\})/i.exec(attrs);
+  if (!match) return null;
+  return Number.parseInt(match[1] ?? match[2], 10);
+}
+
+/** True when a tag takes keyboard focus: a native focusable element or `tabindex >= 0`, unless disabled or inert. */
+function isKeyboardFocusable(tag: OpeningTag): boolean {
+  if (hasBooleanAttr(tag.attrs, "disabled") || hasBooleanAttr(tag.attrs, "inert")) return false;
+  const tabIndex = readTabIndex(tag.attrs);
+  if (tabIndex !== null) return tabIndex >= 0;
+  if (!NATIVE_FOCUSABLE_TAGS.has(tag.tag)) return false;
+  if (tag.tag === "a") return /(?:^|\s)href\s*=/i.test(tag.attrs);
+  if (tag.tag === "input") return !/(?:^|\s)type\s*=\s*["']?hidden\b/i.test(tag.attrs);
+  return true;
+}
+
+/** Extracts the text between an opening tag and its paired closing tag, or an empty string. */
 function extractElementInnerHtml(markup: string, tag: OpeningTag): string {
-  if (tag.selfClosing) return "";
-  const closePattern = new RegExp(`<\\/${tag.tag}\\s*>`, "i");
-  const slice = markup.slice(tag.openEnd);
-  const match = closePattern.exec(slice);
-  if (!match) return "";
-  return slice.slice(0, match.index);
+  if (tag.selfClosing || tag.innerEnd < 0) return "";
+  return markup.slice(tag.openEnd, tag.innerEnd);
 }
 
-/** Checks parsed HTML/JSX opening tags for accessibility, semantics, ARIA/tabIndex, jargon, and mobile input rules. */
+/** Runs the per-tag checks of one markup file: the ARIA/tabIndex contract and element semantics. */
 function auditMarkupTags(
   file: ParsedFile,
   profile: ResolvedProfile,
+  signals: ProjectSignals,
   findings: Finding[],
 ): void {
-  const htmlIds = file.isHtmlLike ? collectStaticHtmlIds(file.markupView) : null;
-
+  const hiddenScopes = file.tags.filter(
+    (tag) => tag.innerEnd >= 0 && isAriaHidden(tag.attrs) && !hasBooleanAttr(tag.attrs, "inert"),
+  );
   for (const tag of file.tags) {
-    // UX-A11Y-07: Positive tabIndex scrambles natural DOM focus order (WAI-ARIA APG / WCAG 2.4.3).
-    const posTabMatch = /\btabindex\s*=\s*(?:["']\s*([1-9]\d*)\s*["']|\{\s*([1-9]\d*)\s*\})/i.exec(
+    auditTagAriaContract(file, tag, hiddenScopes, signals, findings);
+    auditTagSemantics(file, tag, profile, findings);
+  }
+}
+
+/** UX-A11Y-07 / 08 / 09: positive tabIndex, focusable elements under aria-hidden, and dangling ARIA IDREFs. */
+function auditTagAriaContract(
+  file: ParsedFile,
+  tag: OpeningTag,
+  hiddenScopes: OpeningTag[],
+  signals: ProjectSignals,
+  findings: Finding[],
+): void {
+  // UX-A11Y-07: Positive tabIndex scrambles natural DOM focus order (WAI-ARIA APG / WCAG 2.4.3).
+  const tabIndex = readTabIndex(tag.attrs);
+  if (tabIndex !== null && tabIndex > 0) {
+    findings.push({
+      ruleId: "UX-A11Y-07",
+      severity: "error",
+      category: "accessibility",
+      file: file.displayPath,
+      line: tag.line,
+      message: `Positive tabIndex="${tabIndex}" on <${tag.tag}> disrupts natural keyboard navigation order.`,
+      fix: 'Use only tabIndex="0" (natural order) or tabIndex="-1" (programmatic/roving focus); never positive integers.',
+    });
+  }
+
+  // UX-A11Y-08: aria-hidden="true" on a focusable element or on one of its ancestors.
+  if (isKeyboardFocusable(tag)) {
+    const hiddenAncestor = hiddenScopes.find(
+      (scope) => scope !== tag && scope.openEnd <= tag.openStart && tag.openStart < scope.innerEnd,
+    );
+    if (isAriaHidden(tag.attrs) || hiddenAncestor) {
+      findings.push({
+        ruleId: "UX-A11Y-08",
+        severity: "error",
+        category: "accessibility",
+        file: file.displayPath,
+        line: tag.line,
+        message: hiddenAncestor
+          ? `Focusable <${tag.tag}> sits inside aria-hidden="true" <${hiddenAncestor.tag}> (line ${hiddenAncestor.line}); keyboard focus lands on an element screen readers cannot see.`
+          : `Focusable <${tag.tag}> has aria-hidden="true" (creates silent keyboard focus trap).`,
+        fix: "Remove aria-hidden from focusable elements and their ancestors, or use the native HTML `inert` attribute to disable both focus and AT exposure.",
+      });
+    }
+  }
+
+  // UX-A11Y-09: literal ARIA IDREF with no matching literal id anywhere in the scanned files.
+  if (!signals.hasDynamicIds) {
+    auditStaticAriaIdRefs(file, tag, signals.staticIds, findings);
+  }
+}
+
+/** Checks literal `aria-describedby`, `aria-labelledby`, and `aria-controls` IDREFs against the project's literal ids. */
+function auditStaticAriaIdRefs(
+  file: ParsedFile,
+  tag: OpeningTag,
+  ids: Set<string>,
+  findings: Finding[],
+): void {
+  const refRe = /(?:^|\s)(aria-(?:describedby|labelledby|controls))\s*=\s*["']([^"']+)["']/gi;
+  for (const match of tag.attrs.matchAll(refRe)) {
+    const attrName = match[1];
+    if (/[{$]/.test(match[2])) continue;
+    for (const refId of match[2].trim().split(/\s+/)) {
+      if (refId === "" || ids.has(refId)) continue;
+      // A standalone HTML/Vue/Svelte document must hold its own targets; a JSX target may live in a component outside the scan.
+      findings.push({
+        ruleId: "UX-A11Y-09",
+        severity: file.isHtmlLike ? "error" : "warn",
+        category: "accessibility",
+        file: file.displayPath,
+        line: tag.line,
+        message: `${attrName}="${refId}" on <${tag.tag}> references an id that no scanned file defines.`,
+        fix: `Add id="${refId}" to the target element or update ${attrName} to point to a live DOM id.`,
+      });
+    }
+  }
+}
+
+/** Element semantics of intrinsic tags: img alt, clickable div/span, buttons, headings, mobile input size. */
+function auditTagSemantics(
+  file: ParsedFile,
+  tag: OpeningTag,
+  profile: ResolvedProfile,
+  findings: Finding[],
+): void {
+  if (tag.tag === "img") {
+    if (!/\balt\s*=|\{\s*\.\.\./i.test(tag.attrs)) {
+      findings.push({
+        ruleId: "UX-A11Y-04",
+        severity: "error",
+        category: "accessibility",
+        file: file.displayPath,
+        line: tag.line,
+        message: "<img> is missing an alt attribute.",
+        fix: 'Add descriptive alt="..." text, or alt="" when strictly decorative.',
+      });
+    }
+    return;
+  }
+
+  if (tag.tag === "div" || tag.tag === "span") {
+    const hasClick = /\bonclick\s*=/i.test(tag.attrs);
+    const isStopOnly = /stopPropagation\s*\(\s*\)\s*\}?$/i.test(tag.attrs);
+    const hasRole = /\brole\s*=/i.test(tag.attrs);
+    const hasKeyboard = /\b(?:onkeydown|onkeyup|onkeypress|tabindex)\s*=/i.test(tag.attrs);
+    if (hasClick && !isStopOnly && (!hasRole || !hasKeyboard)) {
+      findings.push({
+        ruleId: "UX-A11Y-02",
+        severity: "error",
+        category: "accessibility",
+        file: file.displayPath,
+        line: tag.line,
+        message: `Clickable <${tag.tag}> lacks semantic role or keyboard handler.`,
+        fix: "Use native <button> for actions or <a> for navigation; otherwise add role, tabIndex, and key handler.",
+      });
+    }
+    return;
+  }
+
+  if (tag.tag === "button") {
+    auditButtonTag(file, tag, findings);
+    return;
+  }
+
+  if (tag.tag === "h1" || tag.tag === "h2" || tag.tag === "h3") {
+    const inner = extractElementInnerHtml(file.markupView, tag).replace(/<[^>]+>/g, " ");
+    if (PHYSICS_JARGON_RE.test(inner)) {
+      findings.push({
+        ruleId: "UX-SLOP-04",
+        severity: "error",
+        category: "anti-slop",
+        file: file.displayPath,
+        line: tag.line,
+        message: `User-facing <${tag.tag}> exposes rendering/physics jargon.`,
+        fix: "Use plain user-domain headings instead of optical/architecture terminology.",
+      });
+    }
+    return;
+  }
+
+  if ((tag.tag === "input" || tag.tag === "textarea") && profile === "mobile") {
+    const isNonText = /\btype\s*=\s*["']?(?:checkbox|radio|range|hidden|submit|button)["']?/i.test(
       tag.attrs,
     );
-    if (posTabMatch) {
-      const val = posTabMatch[1] ?? posTabMatch[2];
-      recordFinding(
-        findings,
-        "UX-A11Y-07",
-        "error",
-        "accessibility",
-        file.displayPath,
-        tag.line,
-        `Positive tabIndex="${val}" on <${tag.tag}> disrupts natural keyboard navigation order.`,
-        'Use only tabIndex="0" (natural order) or tabIndex="-1" (programmatic/roving focus); never positive integers.',
-      );
-    }
-
-    // UX-A11Y-08: aria-hidden="true" on a focusable interactive element traps keyboard/screen-reader users.
-    const isAriaHidden = /\baria-hidden\s*=\s*(?:["']true["']|\{\s*true\s*\})/i.test(tag.attrs);
-    const isDisabledOrInert = /\b(?:disabled|inert)\b/i.test(tag.attrs);
-    const isNaturallyFocusable =
-      tag.tag === "button" ||
-      tag.tag === "input" ||
-      tag.tag === "textarea" ||
-      (tag.tag === "a" && /\bhref\s*=/i.test(tag.attrs));
-    const hasZeroTab = /\btabindex\s*=\s*(?:["']0["']|\{\s*0\s*\})/i.test(tag.attrs);
-    const hasNegTab = /\btabindex\s*=\s*(?:["']-1["']|\{\s*-1\s*\})/i.test(tag.attrs);
-    if (isAriaHidden && !isDisabledOrInert && ((isNaturallyFocusable && !hasNegTab) || hasZeroTab)) {
-      recordFinding(
-        findings,
-        "UX-A11Y-08",
-        "error",
-        "accessibility",
-        file.displayPath,
-        tag.line,
-        `Focusable <${tag.tag}> has aria-hidden="true" (creates silent keyboard focus trap).`,
-        'Remove aria-hidden from focusable elements, or use the native HTML `inert` attribute to disable both focus and AT exposure.',
-      );
-    }
-
-    // UX-A11Y-09: Static ARIA IDREF pointing to missing ID in standalone HTML documents.
-    if (htmlIds !== null) {
-      auditStaticAriaIdRefs(file.displayPath, tag, htmlIds, findings);
-    }
-
-    if (tag.tag === "img") {
-      const hasAlt = /\balt\s*=|\{\s*\.\.\./i.test(tag.attrs);
-      if (!hasAlt) {
-        recordFinding(
-          findings,
-          "UX-A11Y-04",
-          "error",
-          "accessibility",
-          file.displayPath,
-          tag.line,
-          "<img> is missing an alt attribute.",
-          'Add descriptive alt="..." text, or alt="" when strictly decorative.',
-        );
-      }
-      continue;
-    }
-
-    if (tag.tag === "div" || tag.tag === "span") {
-      const hasClick = /\bonclick\s*=/i.test(tag.attrs);
-      const isStopOnly = /stopPropagation\s*\(\s*\)\s*\}?$/i.test(tag.attrs);
-      if (hasClick && !isStopOnly) {
-        const hasRole = /\brole\s*=/i.test(tag.attrs);
-        const hasKeyboard = /\b(?:onkeydown|onkeyup|onkeypress|tabindex)\s*=/i.test(tag.attrs);
-        if (!hasRole || !hasKeyboard) {
-          recordFinding(
-            findings,
-            "UX-A11Y-02",
-            "error",
-            "accessibility",
-            file.displayPath,
-            tag.line,
-            `Clickable <${tag.tag}> lacks semantic role or keyboard handler.`,
-            "Use native <button> for actions or <a> for navigation; otherwise add role, tabIndex, and key handler.",
-          );
-        }
-      }
-      continue;
-    }
-
-    if (tag.tag === "button") {
-      const inner = extractElementInnerHtml(file.markupView, tag);
-      const hasSvgOrIcon = /<svg\b|<[A-Z][A-Za-z0-9]*Icon\b/.test(inner);
-      const hasLabelAttr = /\b(?:aria-label|aria-labelledby|title)\s*=|\{\s*\.\.\./i.test(tag.attrs);
-      const hasSrOnly = /\b(?:sr-only|visually-hidden)\b/i.test(inner);
-      const strippedVisible = inner
-        .replace(/<svg\b[\s\S]*?<\/svg>/gi, "")
-        .replace(/<[^>]+>/g, "")
-        .trim();
-
-      if (hasSvgOrIcon && strippedVisible === "" && !hasLabelAttr && !hasSrOnly) {
-        recordFinding(
-          findings,
-          "UX-A11Y-03",
-          "error",
-          "accessibility",
-          file.displayPath,
-          tag.line,
-          "Icon-only <button> has no accessible name.",
-          'Add aria-label="..." (or an sr-only text span) describing the action.',
-        );
-      }
-
-      if (PHYSICS_JARGON_RE.test(strippedVisible)) {
-        recordFinding(
-          findings,
-          "UX-SLOP-04",
-          "error",
-          "anti-slop",
-          file.displayPath,
-          tag.line,
-          "User-facing <button> exposes rendering/physics jargon.",
-          "Replace technical terms with plain user language; move material/debug controls into a settings menu.",
-        );
-      }
-      continue;
-    }
-
-    if (tag.tag === "h1" || tag.tag === "h2" || tag.tag === "h3") {
-      const inner = extractElementInnerHtml(file.markupView, tag).replace(/<[^>]+>/g, " ");
-      if (PHYSICS_JARGON_RE.test(inner)) {
-        recordFinding(
-          findings,
-          "UX-SLOP-04",
-          "error",
-          "anti-slop",
-          file.displayPath,
-          tag.line,
-          `User-facing <${tag.tag}> exposes rendering/physics jargon.`,
-          "Use plain user-domain headings instead of optical/architecture terminology.",
-        );
-      }
-      continue;
-    }
-
-    if ((tag.tag === "input" || tag.tag === "textarea") && profile === "mobile") {
-      const isNonText = /\btype\s*=\s*["']?(?:checkbox|radio|range|hidden|submit|button)["']?/i.test(
-        tag.attrs,
-      );
-      if (!isNonText && /\btext-(?:xs|sm|\[1[0-5]px\])\b/.test(tag.attrs)) {
-        recordFinding(
-          findings,
-          "UX-L0-03",
-          "error",
-          "mobile-l0",
-          file.displayPath,
-          tag.line,
-          `Mobile <${tag.tag}> sets font-size below 16px (triggers iOS Safari auto-zoom).`,
-          "Use text-base (>= 16px) on mobile text inputs and textareas.",
-        );
-      }
+    if (!isNonText && /\btext-(?:xs|sm|\[1[0-5]px\])(?![\w-])/.test(tag.attrs)) {
+      findings.push({
+        ruleId: "UX-L0-03",
+        severity: "error",
+        category: "mobile-l0",
+        file: file.displayPath,
+        line: tag.line,
+        message: `Mobile <${tag.tag}> sets font-size below 16px (triggers iOS Safari auto-zoom).`,
+        fix: "Use text-base (>= 16px) on mobile text inputs and textareas.",
+      });
     }
   }
 }
 
-/** Collects all literal `id="..."` values defined inside a standalone HTML document. */
-function collectStaticHtmlIds(markup: string): Set<string> {
-  const ids = new Set<string>();
-  const idRe = /\bid\s*=\s*["']([^"'\s]+)["']/gi;
-  let match = idRe.exec(markup);
-  while (match !== null) {
-    ids.add(match[1]);
-    match = idRe.exec(markup);
-  }
-  return ids;
-}
+/** UX-A11Y-03 (icon-only button without a name) and UX-SLOP-04 (physics jargon on a button). */
+function auditButtonTag(file: ParsedFile, tag: OpeningTag, findings: Finding[]): void {
+  const inner = extractElementInnerHtml(file.markupView, tag);
+  const hasSvgOrIcon = /<svg\b|<[A-Z][A-Za-z0-9]*Icon\b/.test(inner);
+  const hasLabelAttr = /\b(?:aria-label|aria-labelledby|title)\s*=|\{\s*\.\.\./i.test(tag.attrs);
+  const hasSrOnly = /\b(?:sr-only|visually-hidden)\b/i.test(inner);
+  const strippedVisible = inner
+    .replace(/<svg\b[\s\S]*?<\/svg>/gi, "")
+    .replace(/<[^>]+>/g, "")
+    .trim();
 
-/** Checks static `aria-describedby`, `aria-labelledby`, and `aria-controls` IDREFs in HTML documents. */
-function auditStaticAriaIdRefs(
-  displayPath: string,
-  tag: OpeningTag,
-  htmlIds: Set<string>,
-  findings: Finding[],
-): void {
-  const refRe = /\b(aria-(?:describedby|labelledby|controls))\s*=\s*["']([^"']+)["']/gi;
-  let match = refRe.exec(tag.attrs);
-  while (match !== null) {
-    const attrName = match[1];
-    const refs = match[2].trim().split(/\s+/);
-    for (const refId of refs) {
-      if (refId !== "" && !htmlIds.has(refId)) {
-        recordFinding(
-          findings,
-          "UX-A11Y-09",
-          "error",
-          "accessibility",
-          displayPath,
-          tag.line,
-          `${attrName}="${refId}" on <${tag.tag}> references a non-existent id.`,
-          `Add id="${refId}" to the target element or update ${attrName} to point to a live DOM id.`,
-        );
-      }
-    }
-    match = refRe.exec(tag.attrs);
+  if (hasSvgOrIcon && strippedVisible === "" && !hasLabelAttr && !hasSrOnly) {
+    findings.push({
+      ruleId: "UX-A11Y-03",
+      severity: "error",
+      category: "accessibility",
+      file: file.displayPath,
+      line: tag.line,
+      message: "Icon-only <button> has no accessible name.",
+      fix: 'Add aria-label="..." (or an sr-only text span) describing the action.',
+    });
+  }
+
+  if (PHYSICS_JARGON_RE.test(strippedVisible)) {
+    findings.push({
+      ruleId: "UX-SLOP-04",
+      severity: "error",
+      category: "anti-slop",
+      file: file.displayPath,
+      line: tag.line,
+      message: "User-facing <button> exposes rendering/physics jargon.",
+      fix: "Replace technical terms with plain user language; move material/debug controls into a settings menu.",
+    });
   }
 }
 
-/** Scans CSS in O(N) to find unlayered `:focus-visible` rules inside a Tailwind v4 stylesheet. */
-function auditTailwindV4UnlayeredFocus(file: ParsedFile, findings: Finding[]): void {
-  const css = file.cssView;
-  if (!/@import\s+["']tailwindcss["']/.test(css)) return;
-
-  let line = 1;
-  let headerStart = 0;
-  let headerLine = 1;
-  let i = 0;
-  let quote = "";
-  const scopeStack: string[] = [];
-
-  while (i < css.length) {
-    const ch = css[i];
-    if (ch === "\n") line += 1;
-
-    if (quote !== "") {
-      if (ch === "\\" && i + 1 < css.length) {
-        if (css[i + 1] === "\n") line += 1;
-        i += 2;
-        continue;
-      }
-      if (ch === quote) quote = "";
-      i += 1;
-      continue;
-    }
-
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      i += 1;
-      continue;
-    }
-
-    if (ch === ";") {
-      headerStart = i + 1;
-      headerLine = line;
-      i += 1;
-      continue;
-    }
-
-    if (ch === "{") {
-      const header = css.slice(headerStart, i).trim();
-      const inLayer = scopeStack.includes("layer");
-      if (/^@layer\b/i.test(header)) {
-        scopeStack.push("layer");
-      } else if (/^@utility\b/i.test(header)) {
-        scopeStack.push("utility");
-      } else if (header.startsWith("@")) {
-        scopeStack.push("at");
-      } else {
-        if (!inLayer && /:focus-visible\b/i.test(header)) {
-          recordFinding(
-            findings,
-            "UX-TW4-01",
-            "error",
-            "tailwind-v4",
-            file.displayPath,
-            headerLine,
-            `Unlayered \`${header}\` rule in Tailwind CSS v4 overrides @layer utilities (breaks outline-none and focus-visible:*).`,
-            "Wrap global resets and default :focus-visible rules inside `@layer base { ... }`.",
-          );
-        }
-        scopeStack.push("rule");
-      }
-      headerStart = i + 1;
-      headerLine = line;
-      i += 1;
-      continue;
-    }
-
-    if (ch === "}") {
-      scopeStack.pop();
-      headerStart = i + 1;
-      headerLine = line;
-      i += 1;
-      continue;
-    }
-
-    i += 1;
-  }
-}
-
-/** Single parsed CSS rule block (`selector { body }`) with 1-based start line. */
-interface CssBlock {
-  selector: string;
-  body: string;
-  line: number;
-}
-
-/**
- * Linear O(N) CSS rule-block scanner that extracts leaf `{ selector, body, line }` entries
- * (descending into `@media` / `@supports` wrappers) without backtracking regexes.
- */
-function scanCssBlocks(css: string): CssBlock[] {
-  const blocks: CssBlock[] = [];
-  let line = 1;
-  let headerStart = 0;
-  let headerLine = 1;
-  let i = 0;
-  let quote = "";
-
-  while (i < css.length) {
-    const ch = css[i];
-    if (ch === "\n") line += 1;
-
-    if (quote !== "") {
-      if (ch === "\\" && i + 1 < css.length) {
-        if (css[i + 1] === "\n") line += 1;
-        i += 2;
-        continue;
-      }
-      if (ch === quote) quote = "";
-      i += 1;
-      continue;
-    }
-
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      i += 1;
-      continue;
-    }
-
-    if (ch === ";" || ch === "}") {
-      headerStart = i + 1;
-      headerLine = line;
-      i += 1;
-      continue;
-    }
-
-    if (ch === "{") {
-      const selector = css.slice(headerStart, i).trim();
-      const selectorLine = headerLine;
-
-      // Descend into at-rule wrappers (`@media`, `@supports`, `@layer`, `@container`) so inner rules scan normally.
-      if (selector.startsWith("@")) {
-        headerStart = i + 1;
-        headerLine = line;
-        i += 1;
-        continue;
-      }
-
-      const bodyStart = i + 1;
-      let depth = 1;
-      let bodyQuote = "";
-      i += 1;
-      while (i < css.length && depth > 0) {
-        const c = css[i];
-        if (c === "\n") line += 1;
-        if (bodyQuote !== "") {
-          if (c === "\\" && i + 1 < css.length) {
-            if (css[i + 1] === "\n") line += 1;
-            i += 2;
-            continue;
-          }
-          if (c === bodyQuote) bodyQuote = "";
-          i += 1;
-          continue;
-        }
-        if (c === "'" || c === '"') {
-          bodyQuote = c;
-          i += 1;
-          continue;
-        }
-        if (c === "{") depth += 1;
-        else if (c === "}") depth -= 1;
-        i += 1;
-      }
-
-      const bodyEnd = depth === 0 ? i - 1 : i;
-      if (selector !== "") {
-        blocks.push({
-          selector,
-          body: css.slice(bodyStart, bodyEnd),
-          line: selectorLine,
-        });
-      }
-      headerStart = i;
-      headerLine = line;
-      continue;
-    }
-
-    i += 1;
-  }
-
-  return blocks;
-}
-
-/** Runs CSS-block level checks: mobile input font-size, dark-mode white modal leak, task line-through. */
+/** Runs CSS-block checks: Tailwind v4 unlayered focus, mobile input font-size, dark white overlay, task line-through. */
 function auditCssBlocks(
   file: ParsedFile,
   profile: ResolvedProfile,
   signals: ProjectSignals,
   findings: Finding[],
 ): void {
-  const css = file.cssView;
-  if (!css || !/\S/.test(css)) return;
+  for (const rule of file.cssRules) {
+    if (rule.header.startsWith("@")) continue;
 
-  const blocks = scanCssBlocks(css);
-  auditTailwindV4UnlayeredFocus(file, findings);
-  for (const block of blocks) {
-    // Check CSS blocks for text input/textarea < 16px on mobile profile.
+    // UX-TW4-01: unlayered :focus-visible anywhere in a Tailwind v4 project beats every @layer utilities rule.
+    if (
+      signals.hasTailwindV4 &&
+      (file.isStyleOnly || file.isHtmlLike) &&
+      /:focus-visible\b/i.test(rule.header) &&
+      !rule.ancestors.some((header) => /^@(?:layer|utility)\b/i.test(header))
+    ) {
+      findings.push({
+        ruleId: "UX-TW4-01",
+        severity: "error",
+        category: "tailwind-v4",
+        file: file.displayPath,
+        line: rule.line,
+        message: `Unlayered \`${rule.header}\` rule in Tailwind CSS v4 overrides @layer utilities (breaks outline-none and focus-visible:*).`,
+        fix: "Wrap global resets and default :focus-visible rules inside `@layer base { ... }`.",
+      });
+    }
+
+    // UX-L0-03: text input/textarea < 16px on the mobile profile.
     if (
       profile === "mobile" &&
-      /\b(?:input|textarea)\b/i.test(block.selector) &&
-      !/range|checkbox|radio|hidden|button|submit/i.test(block.selector)
+      /\b(?:input|textarea)\b/i.test(rule.header) &&
+      !/range|checkbox|radio|hidden|button|submit/i.test(rule.header)
     ) {
-      const sizeMatch = block.body.match(/font-size\s*:\s*(\d+(?:\.\d+)?)px/i);
+      const sizeMatch = rule.body.match(/font-size\s*:\s*(\d+(?:\.\d+)?)px/i);
       if (sizeMatch && Number.parseFloat(sizeMatch[1]) < 16) {
-        recordFinding(
-          findings,
-          "UX-L0-03",
-          "error",
-          "mobile-l0",
-          file.displayPath,
-          block.line,
-          `Mobile text input/textarea sets font-size: ${sizeMatch[1]}px (< 16px triggers iOS auto-zoom).`,
-          "Set font-size >= 16px for mobile text inputs and textareas.",
-        );
+        findings.push({
+          ruleId: "UX-L0-03",
+          severity: "error",
+          category: "mobile-l0",
+          file: file.displayPath,
+          line: rule.line,
+          message: `Mobile text input/textarea sets font-size: ${sizeMatch[1]}px (< 16px triggers iOS auto-zoom).`,
+          fix: "Set font-size >= 16px for mobile text inputs and textareas.",
+        });
       }
     }
 
-    // Check dark-mode projects for hardcoded pure-white overlay containers.
+    // UX-MAT-01: dark-mode projects with hardcoded pure-white overlay containers.
     if (
       signals.hasDarkTheme &&
-      /\.(?:modal|dialog|drawer|sheet|app-sheet|popover|flyout)\b/i.test(block.selector) &&
-      !/reduce-transparency/i.test(block.selector) &&
-      /background(?:-color)?\s*:\s*(?:white|#fff\b|#ffffff\b)/i.test(block.body)
+      /\.(?:modal|dialog|drawer|sheet|app-sheet|popover|flyout)\b/i.test(rule.header) &&
+      !/reduce-transparency/i.test(rule.header) &&
+      /background(?:-color)?\s*:\s*(?:white|#fff\b|#ffffff\b)/i.test(rule.body)
     ) {
-      recordFinding(
-        findings,
-        "UX-MAT-01",
-        "error",
-        "materials",
-        file.displayPath,
-        block.line,
-        "Overlay/modal hardcodes pure white background in a dark-theme project.",
-        "Use semantic surface tokens (e.g. var(--surface-elevated) / var(--sheet-bg)) instead of literal white/#fff.",
-      );
+      findings.push({
+        ruleId: "UX-MAT-01",
+        severity: "error",
+        category: "materials",
+        file: file.displayPath,
+        line: rule.line,
+        message: "Overlay/modal hardcodes pure white background in a dark-theme project.",
+        fix: "Use semantic surface tokens (e.g. var(--surface-elevated) / var(--sheet-bg)) instead of literal white/#fff.",
+      });
     }
 
-    // Flag line-through specifically on completed task/todo selectors (keeps price/diff strikethrough valid).
+    // UX-TYP-02: line-through on completed task/todo selectors (price/diff strikethrough stays valid).
     if (
-      /(?:done|complete|task|todo)/i.test(block.selector) &&
-      /text-decoration(?:-line)?\s*:\s*[^;]*line-through/i.test(block.body)
+      /(?:done|complete|task|todo)/i.test(rule.header) &&
+      /text-decoration(?:-line)?\s*:\s*[^;]*line-through/i.test(rule.body)
     ) {
-      recordFinding(
-        findings,
-        "UX-TYP-02",
-        "warn",
-        "typography",
-        file.displayPath,
-        block.line,
-        "Completed task rule uses text-decoration: line-through.",
-        "Prefer muted opacity + subtle completion check/badge + timestamp instead of striking through task text.",
-      );
+      findings.push({
+        ruleId: "UX-TYP-02",
+        severity: "warn",
+        category: "typography",
+        file: file.displayPath,
+        line: rule.line,
+        message: "Completed task rule uses text-decoration: line-through.",
+        fix: "Prefer muted opacity + subtle completion check/badge + timestamp instead of striking through task text.",
+      });
     }
   }
 }
 
-/** Runs line-by-line deterministic checks across CSS/style lines of one file. */
+/** Runs line-by-line CSS checks of one file, one rule family per helper, then the per-file aurora count. */
 function auditCssLines(
   file: ParsedFile,
   profile: ResolvedProfile,
@@ -1270,260 +1306,278 @@ function auditCssLines(
   for (let idx = 0; idx < cssLines.length; idx++) {
     const lineNo = idx + 1;
     const line = cssLines[idx];
-
-    // UX-L0-01: 100vh without an immediate 100dvh progressive override.
-    if (/\b100vh\b/i.test(line)) {
-      const windowText = cssLines.slice(idx, idx + 3).join("\n");
-      if (!/\b100dvh\b/i.test(windowText)) {
-        recordFinding(
-          findings,
-          "UX-L0-01",
-          "error",
-          "mobile-l0",
-          file.displayPath,
-          lineNo,
-          "Fragile 100vh detected without 100dvh override.",
-          "Replace 100vh with 100dvh (or place 100dvh immediately after 100vh as a fallback).",
-        );
-      }
-    }
-
-    // UX-MAT-02: Thick white plastic pillow bevels when glass is active.
-    if ((profile === "glass" || signals.hasBackdropFilter) && THICK_BEVEL_RE.test(line)) {
-      recordFinding(
-        findings,
-        "UX-MAT-02",
-        "error",
-        "materials",
-        file.displayPath,
-        lineNo,
-        "Wide thick white inset bevel detected (Frutiger Aero plastic pillow look).",
-        "Replace wide white inset ramps with a crisp 1px edge highlight or 45-degree mask-composite rim.",
-      );
-    }
-
-    // UX-MAT-03: Count high-saturation radial aurora blobs.
-    if (HIGH_SAT_RADIAL_RE.test(line)) {
-      highSatLines.push(lineNo);
-    }
-
-    // UX-MOT-01: Sluggish modal/drawer/detail/clip-path transitions (> 350ms).
-    const isInteractiveSurface = /(?:modal|dialog|drawer|sheet|detail|popover|overlay|clip-path)/i.test(
-      line,
-    );
-    const isAmbientLoop = /(?:splash|breath|pulse|spin|shimmer|skeleton|wave)/i.test(line);
-    if (isInteractiveSurface && !isAmbientLoop) {
-      const msMatch = line.match(/\b(\d{3,4})ms\b/i);
-      const secMatch = line.match(/\b(?:0\.([4-9]\d?)|([1-9](?:\.\d+)?))s\b/i);
-      const isSlowMs = msMatch !== null && Number.parseInt(msMatch[1], 10) > 350;
-      if (isSlowMs || secMatch !== null) {
-        recordFinding(
-          findings,
-          "UX-MOT-01",
-          "warn",
-          "motion",
-          file.displayPath,
-          lineNo,
-          "Modal/detail/overlay transition exceeds 350ms (feels sluggish).",
-          "Keep UI surface transitions within 180-240ms (Doherty threshold).",
-        );
-      }
-    }
-
-    // UX-MOT-02: scale(0) UI entrance check (warn, as tiny SVG dot blooms can be intentional).
-    if (/transform\s*:\s*[^;]*\bscale\(\s*0\s*\)/i.test(line)) {
-      recordFinding(
-        findings,
-        "UX-MOT-02",
-        "warn",
-        "motion",
-        file.displayPath,
-        lineNo,
-        "Element animates from scale(0).",
-        "Start UI card/popover entrances from scale(0.93-0.97) + opacity: 0 (ignore if tiny decorative SVG dot).",
-      );
-    }
-
-    // UX-MOT-04: transition: all or layout property transition.
-    if (
-      /\btransition\s*:\s*all\b/i.test(line) ||
-      /\btransition(?:-property)?\s*:[^;]*\b(?:width|height|top|left|right|bottom|margin|padding)\b/i.test(
-        line,
-      )
-    ) {
-      recordFinding(
-        findings,
-        "UX-MOT-04",
-        "warn",
-        "motion",
-        file.displayPath,
-        lineNo,
-        "CSS transitions `all` or layout properties (width/height/top/left/margin/padding).",
-        "Transition compositor-only properties (transform, opacity, clip-path) or explicit visual properties.",
-      );
-    }
-
-    // UX-SHD-01: Zero-blur solid spread shadow acting as a disguised hard border.
-    if (FAKE_BORDER_SHADOW_RE.test(line) && !/:focus-visible|focus-ring|forced-colors/i.test(line)) {
-      recordFinding(
-        findings,
-        "UX-SHD-01",
-        "warn",
-        "materials",
-        file.displayPath,
-        lineNo,
-        "Zero-blur spread shadow (`0 0 0 1px/1.5px`) behaves visually like a hard border disguised as Shadow-First.",
-        "Replace zero-blur spread outlines with multi-layer diffused shadows (blur > 0) and tonal surface lightness steps.",
-      );
-    }
-
-    // UX-SLOP-01: AI purple-pink cliché palette (warn by default; error under glass profile).
-    if (AI_PURPLE_RE.test(line)) {
-      recordFinding(
-        findings,
-        "UX-SLOP-01",
-        profile === "glass" ? "error" : "warn",
-        "anti-slop",
-        file.displayPath,
-        lineNo,
-        "High-frequency AI purple-pink gradient/color cliché detected.",
-        "Use intentional brand/domain colors or calm skylight neutrals (ignore if explicitly mandated by brand).",
-      );
-    }
+    auditViewportHeightLine(file, cssLines, idx, findings);
+    auditMotionLine(file, line, lineNo, findings);
+    auditSurfaceLine(file, line, lineNo, profile, signals, findings);
+    if (HIGH_SAT_RADIAL_RE.test(line)) highSatLines.push(lineNo);
 
     // UX-TYP-03: Opt-in closed-source font license check.
     if (options.licenseStrict && CLOSED_SOURCE_FONT_RE.test(line)) {
-      recordFinding(
-        findings,
-        "UX-TYP-03",
-        "warn",
-        "typography",
-        file.displayPath,
-        lineNo,
-        "Closed-source OS font name detected under --license-strict.",
-        'Use open-source font families (e.g. "Noto Sans SC", "Source Han Sans SC", sans-serif).',
-      );
+      findings.push({
+        ruleId: "UX-TYP-03",
+        severity: "warn",
+        category: "typography",
+        file: file.displayPath,
+        line: lineNo,
+        message: "Closed-source OS font name detected under --license-strict.",
+        fix: 'Use open-source font families (e.g. "Noto Sans SC", "Source Han Sans SC", sans-serif).',
+      });
     }
   }
 
+  // UX-MAT-03: three or more high-saturation radial aurora blobs.
   if (highSatLines.length >= 3) {
-    recordFinding(
-      findings,
-      "UX-MAT-03",
-      "warn",
-      "materials",
-      file.displayPath,
-      highSatLines[0],
-      `Found ${highSatLines.length} high-saturation radial gradients (alpha >= 0.50).`,
-      "Lower ambient skylight opacity to 0.16-0.34 to avoid neon aurora soup.",
-    );
+    findings.push({
+      ruleId: "UX-MAT-03",
+      severity: "warn",
+      category: "materials",
+      file: file.displayPath,
+      line: highSatLines[0],
+      message: `Found ${highSatLines.length} high-saturation radial gradients (alpha >= 0.50).`,
+      fix: "Lower ambient skylight opacity to 0.16-0.34 to avoid neon aurora soup.",
+    });
   }
 }
 
-/** Runs line-by-line deterministic checks across markup, script, and offline CDN lines of one file. */
+/** UX-L0-01: 100vh without an immediate 100dvh progressive override. */
+function auditViewportHeightLine(file: ParsedFile, cssLines: string[], idx: number, findings: Finding[]): void {
+  if (!/\b100vh\b/i.test(cssLines[idx])) return;
+  if (/\b100dvh\b/i.test(cssLines.slice(idx, idx + 3).join("\n"))) return;
+  findings.push({
+    ruleId: "UX-L0-01",
+    severity: "error",
+    category: "mobile-l0",
+    file: file.displayPath,
+    line: idx + 1,
+    message: "Fragile 100vh detected without 100dvh override.",
+    fix: "Replace 100vh with 100dvh (or place 100dvh immediately after 100vh as a fallback).",
+  });
+}
+
+/** UX-MOT-01 / 02 / 04: sluggish surface transitions, scale(0) entrances, and `all`/layout-property transitions. */
+function auditMotionLine(file: ParsedFile, line: string, lineNo: number, findings: Finding[]): void {
+  const isInteractiveSurface = /(?:modal|dialog|drawer|sheet|detail|popover|overlay|clip-path)/i.test(line);
+  const isAmbientLoop = /(?:splash|breath|pulse|spin|shimmer|skeleton|wave)/i.test(line);
+  if (isInteractiveSurface && !isAmbientLoop) {
+    const msMatch = line.match(/\b(\d{3,4})ms\b/i);
+    const secMatch = line.match(/\b(?:0\.([4-9]\d?)|([1-9](?:\.\d+)?))s\b/i);
+    const isSlowMs = msMatch !== null && Number.parseInt(msMatch[1], 10) > 350;
+    if (isSlowMs || secMatch !== null) {
+      findings.push({
+        ruleId: "UX-MOT-01",
+        severity: "warn",
+        category: "motion",
+        file: file.displayPath,
+        line: lineNo,
+        message: "Modal/detail/overlay transition exceeds 350ms (feels sluggish).",
+        fix: "Keep UI surface transitions within 180-240ms (Doherty threshold).",
+      });
+    }
+  }
+
+  // scale(0) is a warn: tiny SVG dot blooms can be intentional.
+  if (/transform\s*:\s*[^;]*\bscale\(\s*0\s*\)/i.test(line)) {
+    findings.push({
+      ruleId: "UX-MOT-02",
+      severity: "warn",
+      category: "motion",
+      file: file.displayPath,
+      line: lineNo,
+      message: "Element animates from scale(0).",
+      fix: "Start UI card/popover entrances from scale(0.93-0.97) + opacity: 0 (ignore if tiny decorative SVG dot).",
+    });
+  }
+
+  if (
+    /\btransition\s*:\s*all\b/i.test(line) ||
+    /\btransition(?:-property)?\s*:[^;]*\b(?:width|height|top|left|right|bottom|margin|padding)\b/i.test(line)
+  ) {
+    findings.push({
+      ruleId: "UX-MOT-04",
+      severity: "warn",
+      category: "motion",
+      file: file.displayPath,
+      line: lineNo,
+      message: "CSS transitions `all` or layout properties (width/height/top/left/margin/padding).",
+      fix: "Transition compositor-only properties (transform, opacity, clip-path) or explicit visual properties.",
+    });
+  }
+}
+
+/** UX-MAT-02 / UX-SHD-01 / UX-SLOP-01: plastic bevels, zero-blur fake borders, and purple-pink cliché colours. */
+function auditSurfaceLine(
+  file: ParsedFile,
+  line: string,
+  lineNo: number,
+  profile: ResolvedProfile,
+  signals: ProjectSignals,
+  findings: Finding[],
+): void {
+  if ((profile === "glass" || signals.hasBackdropFilter) && THICK_BEVEL_RE.test(line)) {
+    findings.push({
+      ruleId: "UX-MAT-02",
+      severity: "error",
+      category: "materials",
+      file: file.displayPath,
+      line: lineNo,
+      message: "Wide thick white inset bevel detected (Frutiger Aero plastic pillow look).",
+      fix: "Replace wide white inset ramps with a crisp 1px edge highlight or 45-degree mask-composite rim.",
+    });
+  }
+
+  if (hasVisibleZeroBlurSpread(line) && !isFocusOrForcedColorsContext(file.cssRules, lineNo, line)) {
+    findings.push({
+      ruleId: "UX-SHD-01",
+      severity: "warn",
+      category: "materials",
+      file: file.displayPath,
+      line: lineNo,
+      message: "Zero-blur spread shadow (`0 0 0 1px/1.5px/2px`) behaves visually like a hard border disguised as Shadow-First.",
+      fix: "Replace zero-blur spread outlines with multi-layer diffused shadows (blur > 0) and tonal surface lightness steps.",
+    });
+  }
+
+  // Warn by default; error under the glass profile.
+  if (AI_PURPLE_RE.test(line)) {
+    findings.push({
+      ruleId: "UX-SLOP-01",
+      severity: profile === "glass" ? "error" : "warn",
+      category: "anti-slop",
+      file: file.displayPath,
+      line: lineNo,
+      message: "High-frequency AI purple-pink gradient/color cliché detected.",
+      fix: "Use intentional brand/domain colors or calm skylight neutrals (ignore if explicitly mandated by brand).",
+    });
+  }
+}
+
+/** True when the line holds a zero-blur spread shadow whose colour is visible (alpha >= 0.1, not transparent). */
+function hasVisibleZeroBlurSpread(line: string): boolean {
+  for (const match of line.matchAll(ZERO_BLUR_SPREAD_RE)) {
+    if (colorTokenAlpha(match[1]) >= 0.1) return true;
+  }
+  return false;
+}
+
+/** Alpha (0..1) of a CSS colour token as written; forms whose alpha cannot be read count as opaque. */
+function colorTokenAlpha(token: string): number {
+  const lower = token.toLowerCase();
+  if (lower === "transparent") return 0;
+  const hex = /^#([0-9a-f]{3,8})$/.exec(lower);
+  if (hex) {
+    const digits = hex[1];
+    if (digits.length === 4) return Number.parseInt(digits[3] + digits[3], 16) / 255;
+    if (digits.length === 8) return Number.parseInt(digits.slice(6), 16) / 255;
+    return 1;
+  }
+  const alpha =
+    /\/\s*([\d.]+)(%?)\s*\)$/.exec(lower) ??
+    /^(?:rgba|hsla)\(\s*[^,]+,[^,]+,[^,]+,\s*([\d.]+)(%?)\s*\)$/.exec(lower);
+  if (!alpha) return 1;
+  const value = Number.parseFloat(alpha[1]);
+  return alpha[2] === "%" ? value / 100 : value;
+}
+
+/** True when the line, or any CSS block enclosing it, is a focus or forced-colors context. */
+function isFocusOrForcedColorsContext(rules: CssRule[], lineNo: number, line: string): boolean {
+  if (FOCUS_CONTEXT_RE.test(line)) return true;
+  return rules.some((rule) => rule.line <= lineNo && lineNo <= rule.endLine && FOCUS_CONTEXT_RE.test(rule.header));
+}
+
+/** Runs line-by-line deterministic checks across markup, visible text, script, and offline CDN lines of one file. */
 function auditMarkupAndScriptLines(
   file: ParsedFile,
   options: AuditOptions,
   findings: Finding[],
 ): void {
   const markupLines = file.markupView.split(/\r?\n/);
+  const textLines = file.textView.split(/\r?\n/);
   const scriptLines = file.scriptView.split(/\r?\n/);
 
-  // Inspect visible markup lines for Emoji icons, fabricated copy, and Tailwind h-screen.
   for (let idx = 0; idx < markupLines.length; idx++) {
     const lineNo = idx + 1;
     const line = markupLines[idx];
 
     if (RAW_EMOJI_RE.test(line)) {
-      recordFinding(
-        findings,
-        "UX-SLOP-03",
-        "warn",
-        "anti-slop",
-        file.displayPath,
-        lineNo,
-        "Raw Emoji detected in visible UI markup.",
-        "Replace Emoji icons with consistent-stroke vector SVGs or the project icon library.",
-      );
+      findings.push({
+        ruleId: "UX-SLOP-03",
+        severity: "warn",
+        category: "anti-slop",
+        file: file.displayPath,
+        line: lineNo,
+        message: "Raw Emoji detected in visible UI markup.",
+        fix: "Replace Emoji icons with consistent-stroke vector SVGs or the project icon library.",
+      });
     }
     if (FABRICATED_OR_FAKE_ISLAND_RE.test(line)) {
-      recordFinding(
-        findings,
-        "UX-SLOP-02",
-        "error",
-        "anti-slop",
-        file.displayPath,
-        lineNo,
-        "Fabricated placeholder metric/copy or fake Dynamic Island toast detected.",
-        "Use real domain copy/data and standard snackbars/toasts instead of fake hardware cutouts.",
-      );
+      findings.push({
+        ruleId: "UX-SLOP-02",
+        severity: "error",
+        category: "anti-slop",
+        file: file.displayPath,
+        line: lineNo,
+        message: "Fabricated placeholder metric/copy or fake Dynamic Island toast detected.",
+        fix: "Use real domain copy/data and standard snackbars/toasts instead of fake hardware cutouts.",
+      });
     }
     if (/\b(?:min-)?h-screen\b/.test(line) && !/\b(?:min-)?h-dvh\b/.test(line)) {
-      recordFinding(
-        findings,
-        "UX-L0-01",
-        "warn",
-        "mobile-l0",
-        file.displayPath,
-        lineNo,
-        "Tailwind h-screen/min-h-screen maps to 100vh.",
-        "Prefer h-dvh / min-h-dvh so mobile browser chrome does not clip bottom controls.",
-      );
+      findings.push({
+        ruleId: "UX-L0-01",
+        severity: "warn",
+        category: "mobile-l0",
+        file: file.displayPath,
+        line: lineNo,
+        message: "Tailwind h-screen/min-h-screen maps to 100vh.",
+        fix: "Prefer h-dvh / min-h-dvh so mobile browser chrome does not clip bottom controls.",
+      });
     }
     if (DATA_BOOL_FALSE_RE.test(line)) {
-      recordFinding(
-        findings,
-        "UX-DATA-01",
-        "warn",
-        "dataset",
-        file.displayPath,
-        lineNo,
-        'Boolean data-* attribute assigned literal "false" (still matches CSS [data-*] selectors).',
-        "Use presence-only boolean data attributes: pass undefined in JSX or `delete el.dataset.*` when false.",
-      );
-    }
-    if (META_SPEC_COPY_RE.test(line) && !/data-|className=|class=|--shadow/i.test(line)) {
-      recordFinding(
-        findings,
-        "UX-SLOP-04",
-        "warn",
-        "anti-slop",
-        file.displayPath,
-        lineNo,
-        "Internal design-spec/rubric jargon leaked into user-facing UI copy.",
-        "Write calm, authentic product copy in the end user's language without announcing design rules.",
-      );
+      findings.push(dataFalseFinding(file, lineNo));
     }
   }
 
-  // Inspect script lines for XSS-unsafe HTML injection and fake Dynamic Island identifiers.
+  // Visible text only (tags masked), so class names and attribute values neither hide nor fake a leak.
+  for (let idx = 0; idx < textLines.length; idx++) {
+    if (!META_SPEC_COPY_RE.test(textLines[idx])) continue;
+    findings.push({
+      ruleId: "UX-SLOP-04",
+      severity: "warn",
+      category: "anti-slop",
+      file: file.displayPath,
+      line: idx + 1,
+      message: "Internal design-spec/rubric jargon leaked into user-facing UI copy.",
+      fix: "Write calm, authentic product copy in the end user's language without announcing design rules.",
+    });
+  }
+
+  for (const match of file.scriptView.matchAll(UNSAFE_HTML_RE)) {
+    findings.push({
+      ruleId: "UX-SEC-01",
+      severity: "error",
+      category: "security",
+      file: file.displayPath,
+      line: lineAt(file.scriptView, match.index ?? 0),
+      message: "Potential unescaped interpolation or user input into innerHTML / dangerouslySetInnerHTML.",
+      fix: "Use textContent / createElement / JSX text nodes, or sanitize explicitly before HTML insertion.",
+    });
+  }
+
   for (let idx = 0; idx < scriptLines.length; idx++) {
     const lineNo = idx + 1;
     const line = scriptLines[idx];
-
-    if (UNSAFE_HTML_RE.test(line)) {
-      recordFinding(
-        findings,
-        "UX-SEC-01",
-        "error",
-        "security",
-        file.displayPath,
-        lineNo,
-        "Potential unescaped interpolation or user input into innerHTML / dangerouslySetInnerHTML.",
-        "Use textContent / createElement / JSX text nodes, or sanitize explicitly before HTML insertion.",
-      );
-    }
     if (/\b(?:fake-island|dynamic-island-(?:toast|alert|popup)|showIslandToast)\b/i.test(line)) {
-      recordFinding(
-        findings,
-        "UX-SLOP-02",
-        "error",
-        "anti-slop",
-        file.displayPath,
-        lineNo,
-        "Fake Dynamic Island toast pattern detected in script.",
-        "Use a standard thumb-zone snackbar or status pill instead of simulating OS hardware cutouts.",
-      );
+      findings.push({
+        ruleId: "UX-SLOP-02",
+        severity: "error",
+        category: "anti-slop",
+        file: file.displayPath,
+        line: lineNo,
+        message: "Fake Dynamic Island toast pattern detected in script.",
+        fix: "Use a standard thumb-zone snackbar or status pill instead of simulating OS hardware cutouts.",
+      });
+    }
+    if (DATASET_FALSE_RE.test(line)) {
+      findings.push(dataFalseFinding(file, lineNo));
     }
   }
 
@@ -1532,19 +1586,31 @@ function auditMarkupAndScriptLines(
     const allLines = file.codeOnly.split(/\r?\n/);
     for (let idx = 0; idx < allLines.length; idx++) {
       if (EXTERNAL_CDN_RE.test(allLines[idx])) {
-        recordFinding(
-          findings,
-          "UX-OFF-01",
-          "warn",
-          "offline",
-          file.displayPath,
-          idx + 1,
-          "External font or CDN URL detected under --offline.",
-          "Self-host assets or rely on local system fallback fonts for offline resilience.",
-        );
+        findings.push({
+          ruleId: "UX-OFF-01",
+          severity: "warn",
+          category: "offline",
+          file: file.displayPath,
+          line: idx + 1,
+          message: "External font or CDN URL detected under --offline.",
+          fix: "Self-host assets or rely on local system fallback fonts for offline resilience.",
+        });
       }
     }
   }
+}
+
+/** UX-DATA-01 finding for a boolean data-* attribute set to "false" in markup or script. */
+function dataFalseFinding(file: ParsedFile, lineNo: number): Finding {
+  return {
+    ruleId: "UX-DATA-01",
+    severity: "warn",
+    category: "dataset",
+    file: file.displayPath,
+    line: lineNo,
+    message: 'Boolean data-* attribute set to "false" (still matches CSS [data-*] selectors).',
+    fix: "Use presence-only boolean data attributes: pass undefined in JSX or `delete el.dataset.*` when false.",
+  };
 }
 
 /** Runs Pass 2 cross-file completeness rules against aggregated ProjectSignals. */
@@ -1557,74 +1623,69 @@ function auditProjectSignals(
   const scopeLabel = files.length === 1 ? files[0].displayPath : "<project>";
 
   if (signals.hasCssMotion && !signals.hasCssReducedMotion) {
-    recordFinding(
-      findings,
-      "UX-A11Y-01",
-      "error",
-      "accessibility",
-      scopeLabel,
-      null,
-      "CSS animations/transitions detected without @media (prefers-reduced-motion: reduce) or motion-reduce:.",
-      "Add @media (prefers-reduced-motion: reduce) fallback disabling non-essential motion.",
-    );
+    findings.push({
+      ruleId: "UX-A11Y-01",
+      severity: "error",
+      category: "accessibility",
+      file: scopeLabel,
+      line: null,
+      message: "CSS animations/transitions detected without @media (prefers-reduced-motion: reduce), motion-reduce:, or motion-safe:.",
+      fix: "Add @media (prefers-reduced-motion: reduce) fallback disabling non-essential motion.",
+    });
   }
 
   if (signals.hasRafLoop && !signals.hasJsReducedMotion) {
-    recordFinding(
-      findings,
-      "UX-A11Y-01B",
-      "warn",
-      "accessibility",
-      scopeLabel,
-      null,
-      "requestAnimationFrame loop detected without JS prefers-reduced-motion check.",
-      "Short-circuit JS spring/Canvas animations via window.matchMedia('(prefers-reduced-motion: reduce)').matches.",
-    );
+    findings.push({
+      ruleId: "UX-A11Y-01B",
+      severity: "warn",
+      category: "accessibility",
+      file: scopeLabel,
+      line: null,
+      message: "requestAnimationFrame loop detected without JS prefers-reduced-motion check.",
+      fix: "Short-circuit JS spring/Canvas animations via window.matchMedia('(prefers-reduced-motion: reduce)').matches.",
+    });
   }
 
   if (signals.hasOutlineNone && !signals.hasFocusVisible) {
-    recordFinding(
-      findings,
-      "UX-A11Y-05",
-      "warn",
-      "accessibility",
-      scopeLabel,
-      null,
-      "outline: none / outline-none used without a visible :focus-visible replacement.",
-      "Provide a >= 2px, >= 3:1 contrast :focus-visible outline for keyboard users (WCAG 2.2 SC 2.4.13).",
-    );
+    findings.push({
+      ruleId: "UX-A11Y-05",
+      severity: "warn",
+      category: "accessibility",
+      file: scopeLabel,
+      line: null,
+      message: "outline: none / outline-none used without a visible :focus-visible replacement.",
+      fix: "Provide a >= 2px, >= 3:1 contrast :focus-visible outline for keyboard users (WCAG 2.2 SC 2.4.13).",
+    });
   }
 
   if (signals.hasBackdropFilter && !signals.hasReducedTransparencyMedia) {
     const extraHint = signals.hasReducedTransparencyAttr
       ? " (manual data-reduce-transparency toggle exists, but OS media query is missing)"
       : "";
-    recordFinding(
-      findings,
-      "UX-A11Y-06",
-      profile === "glass" ? "error" : "warn",
-      "accessibility",
-      scopeLabel,
-      null,
-      `backdrop-filter blur used without @media (prefers-reduced-transparency: reduce)${extraHint}.`,
-      "Add @media (prefers-reduced-transparency: reduce) clearing backdrop-filter and restoring solid surfaces.",
-    );
+    findings.push({
+      ruleId: "UX-A11Y-06",
+      severity: profile === "glass" ? "error" : "warn",
+      category: "accessibility",
+      file: scopeLabel,
+      line: null,
+      message: `backdrop-filter blur used without @media (prefers-reduced-transparency: reduce)${extraHint}.`,
+      fix: "Add @media (prefers-reduced-transparency: reduce) clearing backdrop-filter and restoring solid surfaces.",
+    });
   }
 
   if (profile === "mobile" && signals.hasHtml && (!signals.hasViewportCover || !signals.hasSafeArea)) {
     const missing: string[] = [];
     if (!signals.hasViewportCover) missing.push("viewport-fit=cover");
     if (!signals.hasSafeArea) missing.push("env(safe-area-inset-*)");
-    recordFinding(
-      findings,
-      "UX-L0-02",
-      "warn",
-      "mobile-l0",
-      scopeLabel,
-      null,
-      `Mobile profile is missing ${missing.join(" and ")}.`,
-      "Add viewport-fit=cover to the viewport meta tag and pad fixed top/bottom bars with env(safe-area-inset-*).",
-    );
+    findings.push({
+      ruleId: "UX-L0-02",
+      severity: "warn",
+      category: "mobile-l0",
+      file: scopeLabel,
+      line: null,
+      message: `Mobile profile is missing ${missing.join(" and ")}.`,
+      fix: "Add viewport-fit=cover to the viewport meta tag and pad fixed top/bottom bars with env(safe-area-inset-*).",
+    });
   }
 
   if (profile === "mobile" && signals.hasStyle) {
@@ -1633,70 +1694,65 @@ function auditProjectSignals(
     if (!signals.hasTapHighlight) missingDetox.push("-webkit-tap-highlight-color: transparent");
     if (!signals.hasTouchAction) missingDetox.push("touch-action");
     if (missingDetox.length > 0) {
-      recordFinding(
-        findings,
-        "UX-L0-04",
-        "warn",
-        "mobile-l0",
-        scopeLabel,
-        null,
-        `Mobile L0 wrapper detox incomplete: missing ${missingDetox.join(", ")}.`,
-        "Add overscroll-behavior: contain, -webkit-tap-highlight-color: transparent, and touch-action: manipulation.",
-      );
+      findings.push({
+        ruleId: "UX-L0-04",
+        severity: "warn",
+        category: "mobile-l0",
+        file: scopeLabel,
+        line: null,
+        message: `Mobile L0 wrapper detox incomplete: missing ${missingDetox.join(", ")}.`,
+        fix: "Add overscroll-behavior: contain, -webkit-tap-highlight-color: transparent, and touch-action: manipulation.",
+      });
     }
   }
 
   if (signals.hasStyle && signals.hasButtonElement && signals.hasHoverRule && !signals.hasActiveFeedback) {
-    recordFinding(
-      findings,
-      "UX-MOT-03",
-      "warn",
-      "motion",
-      scopeLabel,
-      null,
-      "Interactive buttons define :hover styles without :active tactile press feedback.",
-      "Add subtle :active { transform: scale(0.97); } press feedback.",
-    );
+    findings.push({
+      ruleId: "UX-MOT-03",
+      severity: "warn",
+      category: "motion",
+      file: scopeLabel,
+      line: null,
+      message: "Interactive buttons define :hover styles without :active tactile press feedback.",
+      fix: "Add subtle :active { transform: scale(0.97); } press feedback.",
+    });
   }
 
   if (profile === "glass" && signals.hasBackdropFilter) {
     if (!signals.hasMicroGrain) {
-      recordFinding(
-        findings,
-        "UX-MAT-04",
-        "warn",
-        "materials",
-        scopeLabel,
-        null,
-        "Glass profile uses backdrop-filter without subtle micro-grain texture.",
-        "Overlay 1.8%-2.8% inline SVG feTurbulence noise on frosted acrylic layers to avoid flat plastic blur.",
-      );
+      findings.push({
+        ruleId: "UX-MAT-04",
+        severity: "warn",
+        category: "materials",
+        file: scopeLabel,
+        line: null,
+        message: "Glass profile uses backdrop-filter without subtle micro-grain texture.",
+        fix: "Overlay 1.8%-2.8% inline SVG feTurbulence noise on frosted acrylic layers to avoid flat plastic blur.",
+      });
     }
     if (!signals.hasRazorRim) {
-      recordFinding(
-        findings,
-        "UX-MAT-04B",
-        "warn",
-        "materials",
-        scopeLabel,
-        null,
-        "Glass profile lacks 1px mask-composite: exclude specular razor rim on top-level controls.",
-        "Use a ::before 1px 45-degree specular rim with mask-composite: exclude on interactive glass controls.",
-      );
+      findings.push({
+        ruleId: "UX-MAT-04B",
+        severity: "warn",
+        category: "materials",
+        file: scopeLabel,
+        line: null,
+        message: "Glass profile lacks 1px mask-composite: exclude specular razor rim on top-level controls.",
+        fix: "Use a ::before 1px 45-degree specular rim with mask-composite: exclude on interactive glass controls.",
+      });
     }
   }
 
   if (signals.hasStyle && signals.hasNumericUi && !signals.hasTabularNums) {
-    recordFinding(
-      findings,
-      "UX-TYP-01",
-      "warn",
-      "typography",
-      scopeLabel,
-      null,
-      "Numeric metrics/timers detected without font-variant-numeric: tabular-nums.",
-      "Apply font-variant-numeric: tabular-nums (or Tailwind tabular-nums) to prevent horizontal digit jitter.",
-    );
+    findings.push({
+      ruleId: "UX-TYP-01",
+      severity: "warn",
+      category: "typography",
+      file: scopeLabel,
+      line: null,
+      message: "Numeric metrics/timers detected without font-variant-numeric: tabular-nums.",
+      fix: "Apply font-variant-numeric: tabular-nums (or Tailwind tabular-nums) to prevent horizontal digit jitter.",
+    });
   }
 
   // UX-TW4-02: Tailwind v4 variant prefix applied to a plain custom CSS class not registered via @utility.
@@ -1705,7 +1761,7 @@ function auditProjectSignals(
   }
 }
 
-/** Detects Tailwind v4 variant prefixes (e.g. `data-[state=active]:foo`) targeting unregistered plain CSS classes. */
+/** Detects Tailwind v4 variant chains (e.g. `data-[state=active]:foo`, `aria-selected:foo`) targeting unregistered plain CSS classes. */
 function auditTailwindV4VariantClasses(
   files: ParsedFile[],
   signals: ProjectSignals,
@@ -1715,23 +1771,18 @@ function auditTailwindV4VariantClasses(
     if (!file.isMarkupCapable) continue;
     const lines = file.markupView.split(/\r?\n/);
     for (let idx = 0; idx < lines.length; idx++) {
-      TW_VARIANT_CLASS_RE.lastIndex = 0;
-      let match = TW_VARIANT_CLASS_RE.exec(lines[idx]);
-      while (match !== null) {
-        const clsName = match[1];
-        if (signals.tw4PlainClasses.has(clsName) && !signals.tw4Utilities.has(clsName)) {
-          recordFinding(
-            findings,
-            "UX-TW4-02",
-            "error",
-            "tailwind-v4",
-            file.displayPath,
-            idx + 1,
-            `Tailwind v4 variant \`${match[0]}\` targets plain CSS class \`.${clsName}\` not registered with \`@utility ${clsName}\` (silently dropped).`,
-            `Declare \`@utility ${clsName} { ... }\` in your Tailwind v4 CSS or style directly via attribute selectors like \`[data-state="active"]\`.`,
-          );
-        }
-        match = TW_VARIANT_CLASS_RE.exec(lines[idx]);
+      for (const match of lines[idx].matchAll(TW_VARIANT_CLASS_RE)) {
+        const clsName = match[2];
+        if (!signals.tw4PlainClasses.has(clsName) || signals.tw4Utilities.has(clsName)) continue;
+        findings.push({
+          ruleId: "UX-TW4-02",
+          severity: "error",
+          category: "tailwind-v4",
+          file: file.displayPath,
+          line: idx + 1,
+          message: `Tailwind v4 variant \`${match[0]}\` targets plain CSS class \`.${clsName}\` not registered with \`@utility ${clsName}\` (silently dropped).`,
+          fix: `Declare \`@utility ${clsName} { ... }\` in your Tailwind v4 CSS or style directly via attribute selectors like \`[data-state="active"]\`.`,
+        });
       }
     }
   }
@@ -1807,7 +1858,7 @@ function main(): number {
 
   for (const file of parsedFiles) {
     if (file.isMarkupCapable) {
-      auditMarkupTags(file, resolvedProfile, findings);
+      auditMarkupTags(file, resolvedProfile, signals, findings);
     }
     if (file.isStyleCapable) {
       auditCssBlocks(file, resolvedProfile, signals, findings);
