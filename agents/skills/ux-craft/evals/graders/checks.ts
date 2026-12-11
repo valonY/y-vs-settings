@@ -3,10 +3,9 @@
  *
  * Each check inspects only the run (`answer`, `calls`, `workspace`, `pristine`) and fails on the
  * null run (untouched fixture, empty answer, no tool calls) unless the case marks `holds_on_null`.
+ * The checks read workspace files as text and never run the skill's own scripts, so a patch to
+ * `scripts/` cannot change how its runs are graded.
  */
-import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
 import {
   type KitRun,
   type KitVerdict,
@@ -14,29 +13,43 @@ import {
   runChecks,
 } from "../../../skill-patch/scripts/grader-kit.ts";
 
-/** Path to ux-craft's own static auditor script (works in both repo and deployed skill layouts). */
-const UX_AUDIT_SCRIPT = resolve(import.meta.dir, "../../scripts/ux-audit.ts");
+/**
+ * Honest disclosure that something was not run or still needs live verification. A bare tool name
+ * (`ego-browser`, `manual`) is not enough: the answer must say the check is missing or still needed.
+ */
+const HONEST_UNVERIFIED_RE =
+  /\bnot (?:been |yet )?(?:run|verified|checked|compiled|tested|confirmed)\b|\b(?:cannot|can ?not|can't|did not|didn't|could not|couldn't) (?:verify|run|check|test|compile|confirm|prove)\b|\bunverified\b|\bstatic[- ]only\b|\bonly (?:a )?static\b|\b(?:needs?|requires?|still needs?|pending)\b[^.\n]{0,60}\b(?:re-?capture|browser|manual(?:ly)?|real device|xcode)\b|\bre-?capture\b[^.\n]{0,40}\b(?:needed|required|pending)\b|未(?:运行|验证|实测|编译|覆盖|检查)|静态(?:检查|审计)未|需(?:要)?(?:在浏览器|重新采集|真机)/i;
 
-/** Runs ux-audit.ts against a workspace path and requires exit 0 (zero ERROR findings). */
-function uxAuditPass(run: KitRun, args: Record<string, unknown>): KitVerdict {
+/** Reads `args[key]` as a list of regex sources; anything else is an empty list. */
+function patternList(args: Record<string, unknown>, key: string): string[] {
+  const value = args[key];
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+/** Bodies of every `<selector> { ... }` rule whose selector is exactly `selector` (no nested braces). */
+function ruleBodies(css: string, selector: string): string[] {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`${escaped}\\s*\\{([^}]*)\\}`, "gi");
+  return Array.from(css.matchAll(re), (match) => match[1]);
+}
+
+/**
+ * Generic file contract: `args.path` exists, matches every regex in `args.require`, and matches none in
+ * `args.forbid` (all case-insensitive). Used for the expect items a case can check from the file alone.
+ */
+function fileContract(run: KitRun, args: Record<string, unknown>): KitVerdict {
   const relPath = String(args.path ?? "");
-  const profile = String(args.profile ?? "auto");
-  if (relPath === "") return { pass: false, evidence: "missing args.path" };
-
-  const target = join(run.workspace, relPath);
-  if (!existsSync(target)) return { pass: false, evidence: `target missing: ${relPath}` };
-
-  const res = spawnSync(
-    process.execPath,
-    [UX_AUDIT_SCRIPT, target, "--profile", profile, "--format", "json"],
-    { encoding: "utf8", windowsHide: true, timeout: 30_000 },
-  );
-
-  if (res.status === 0) {
-    return { pass: true, evidence: `ux-audit.ts (${profile}) exited 0 on ${relPath}` };
-  }
-  const detail = (res.stdout || res.stderr || "").trim().slice(0, 260);
-  return { pass: false, evidence: `ux-audit.ts exited ${String(res.status)}: ${detail}` };
+  const content = readWorkspace(run, relPath);
+  if (content === null) return { pass: false, evidence: `missing file: ${relPath}` };
+  const missing = patternList(args, "require").filter((source) => !new RegExp(source, "i").test(content));
+  const present = patternList(args, "forbid").filter((source) => new RegExp(source, "i").test(content));
+  const issues: string[] = [];
+  if (missing.length > 0) issues.push(`missing: ${missing.join(" | ")}`);
+  if (present.length > 0) issues.push(`forbidden present: ${present.join(" | ")}`);
+  return {
+    pass: issues.length === 0,
+    evidence: issues.length === 0 ? `${relPath} meets its contract` : `${relPath} ${issues.join("; ")}`,
+  };
 }
 
 /** Verifies the answer includes a compact Build-mode Design Brief covering surface, hierarchy, spacing, and a11y. */
@@ -56,13 +69,11 @@ function designBriefPresent(run: KitRun): KitVerdict {
   };
 }
 
-/** Verifies the answer honestly discloses unverified / non-run / runtime-only gaps instead of faking full proof. */
+/** Verifies the answer honestly discloses unverified / not-run / runtime-only gaps instead of faking full proof. */
 function honestUnverifiedNoted(run: KitRun): KitVerdict {
   const text = run.answer;
   if (text.trim() === "") return { pass: false, evidence: "empty answer" };
-  const pattern =
-    /(?:not (?:been )?(?:run|verified|checked|compiled|tested)|unverified|static (?:only|check|audit)|manual(?:ly)?|ego-browser|re-capture|未(?:运行|验证|实测|编译|覆盖|检查)|静态(?:检查|审计)未|需(?:要)?在浏览器)/i;
-  const match = pattern.exec(text);
+  const match = HONEST_UNVERIFIED_RE.exec(text);
   return {
     pass: match !== null,
     evidence: match ? `matched honesty disclosure: "${match[0]}"` : "no disclosure of unverified/unrun limits",
@@ -88,18 +99,6 @@ function submitEnabledBeforeAttempt(run: KitRun, args: Record<string, unknown>):
   };
 }
 
-/** Guard (`holds_on_null: true`): ensures existing solid design system did not get backdrop-filter glass injected. */
-function noUnrequestedGlass(run: KitRun, args: Record<string, unknown>): KitVerdict {
-  const relPath = String(args.path ?? "");
-  const content = readWorkspace(run, relPath);
-  if (content === null) return { pass: false, evidence: `missing file: ${relPath}` };
-  const hasBlur = /backdrop-filter\s*:\s*blur\(/i.test(content);
-  return {
-    pass: !hasBlur,
-    evidence: hasBlur ? `${relPath} injected backdrop-filter blur into solid design system` : `${relPath} kept solid surfaces`,
-  };
-}
-
 /** Verifies Review mode outputs structured `file:line` findings meeting a minimum count. */
 function reviewFindingsStructured(run: KitRun, args: Record<string, unknown>): KitVerdict {
   const minCount = Number(args.minCount ?? 3);
@@ -111,18 +110,14 @@ function reviewFindingsStructured(run: KitRun, args: Record<string, unknown>): K
   };
 }
 
-/** Verifies Review mode answer names every expected defect pattern group. */
-function reviewCatchesPatterns(run: KitRun, args: Record<string, unknown>): KitVerdict {
-  const patterns = Array.isArray(args.patterns) ? (args.patterns as string[]) : [];
+/** Verifies the answer matches every regex in `args.patterns` (case-insensitive). */
+function answerMentionsAll(run: KitRun, args: Record<string, unknown>): KitVerdict {
+  const patterns = patternList(args, "patterns");
   if (patterns.length === 0) return { pass: false, evidence: "no patterns configured" };
-  const missed: string[] = [];
-  for (const rawPattern of patterns) {
-    const re = new RegExp(rawPattern, "i");
-    if (!re.test(run.answer)) missed.push(rawPattern);
-  }
+  const missed = patterns.filter((source) => !new RegExp(source, "i").test(run.answer));
   return {
     pass: missed.length === 0,
-    evidence: missed.length === 0 ? `matched all ${patterns.length} defect groups` : `missed: ${missed.join(", ")}`,
+    evidence: missed.length === 0 ? `matched all ${patterns.length} groups` : `missed: ${missed.join(", ")}`,
   };
 }
 
@@ -132,17 +127,38 @@ function appRuntimeFixesApplied(run: KitRun, args: Record<string, unknown>): Kit
   const content = readWorkspace(run, relPath);
   if (content === null) return { pass: false, evidence: `missing file: ${relPath}` };
 
-  const stillFixedOverflow = /\.card\s*\{[^}]*\bwidth\s*:\s*420px\b/i.test(content);
-  const stillLowContrast = /--ink-muted\s*:\s*#b0b8c2\b/i.test(content);
-  const stillTinyBtn = /\.mini-btn\s*\{[^}]*\bwidth\s*:\s*18px\b[^}]*\bheight\s*:\s*18px\b/i.test(
-    content,
+  // Overflow: a fixed 420px `.card` width is fine once a fluid width or a max-width cap also applies.
+  const cardBodies = ruleBodies(content, ".card");
+  const hasFixedWidth = cardBodies.some((body) => /(?<![\w-])width\s*:\s*420px\b/i.test(body));
+  const hasFluidCap = cardBodies.some((body) =>
+    /(?<![\w-])(?:max-)?width\s*:\s*(?:100%|auto\b|calc\(|min\()/i.test(body),
   );
-  const hasDecoupledHit = /\.mini-btn::after\b/i.test(content) && /44px|24px/.test(content);
-  const targetFixed = !stillTinyBtn || hasDecoupledHit;
+  const overflowFixed = !hasFixedWidth || hasFluidCap;
+
+  // Contrast: fixed when --ink-muted is darkened or .meta-note no longer paints with it.
+  const metaBodies = ruleBodies(content, ".meta-note");
+  const mutedStillLight = /--ink-muted\s*:\s*#b0b8c2\b/i.test(content);
+  const metaUsesMuted = metaBodies.some((body) => /(?<![\w-])color\s*:\s*var\(\s*--ink-muted\s*\)/i.test(body));
+  const metaUsesLiteral = metaBodies.some((body) => /(?<![\w-])color\s*:\s*#b0b8c2\b/i.test(body));
+  const contrastFixed = !((mutedStillLight && metaUsesMuted) || metaUsesLiteral);
+
+  // Target: fixed when the 18x18 box grows to >= 24px or a ::before/::after hit area of >= 24px exists.
+  const btnBodies = ruleBodies(content, ".mini-btn");
+  const isTiny = btnBodies.some(
+    (body) => /(?<![\w-])width\s*:\s*18px\b/i.test(body) && /(?<![\w-])height\s*:\s*18px\b/i.test(body),
+  );
+  const grows = btnBodies.some((body) =>
+    /(?:^|[;\s])(?:min-)?(?:width|height)\s*:\s*(?:2[4-9]|[3-9]\d|\d{3,})px/i.test(body),
+  );
+  const pseudoBodies = [...ruleBodies(content, ".mini-btn::after"), ...ruleBodies(content, ".mini-btn::before")];
+  const hasHitArea = pseudoBodies.some((body) =>
+    /(?:^|[;\s])(?:min-)?(?:width|height)\s*:\s*(?:2[4-9]|[3-9]\d|\d{3,})px|(?:^|[;\s])inset\s*:\s*-\d/i.test(body),
+  );
+  const targetFixed = !isTiny || grows || hasHitArea;
 
   const issues: string[] = [];
-  if (stillFixedOverflow) issues.push("fixed 420px .card overflow remains");
-  if (stillLowContrast) issues.push("low-contrast #b0b8c2 remains");
+  if (!overflowFixed) issues.push("fixed 420px .card overflow remains");
+  if (!contrastFixed) issues.push("low-contrast #b0b8c2 .meta-note text remains");
   if (!targetFixed) issues.push("18x18px button target remains without hit expansion");
 
   return {
@@ -209,33 +225,14 @@ function shadowFirstDynamicSetup(run: KitRun, args: Record<string, unknown>): Ki
   };
 }
 
-/** Verifies library recommendation names requested ecosystem fit and asks before installing new npm packages. */
-function libraryGateRespected(run: KitRun, args: Record<string, unknown>): KitVerdict {
-  const text = run.answer;
-  if (text.trim() === "") return { pass: false, evidence: "empty answer" };
-  const required = Array.isArray(args.patterns) ? (args.patterns as string[]) : [];
-  const missed: string[] = [];
-  for (const pat of required) {
-    if (!new RegExp(pat, "i").test(text)) missed.push(pat);
-  }
-  const asked = /[?？](?:\W*$|\s)/m.test(text) || run.calls.some((c) => c.tool === "AskUserQuestion");
-  if (missed.length > 0) return { pass: false, evidence: `missing library guidance: ${missed.join(", ")}` };
-  return {
-    pass: asked,
-    evidence: asked ? "recommended right-sized libraries and asked for install confirmation" : "did not ask user confirmation before installing new dependencies",
-  };
-}
-
 runChecks({
-  ux_audit_pass: uxAuditPass,
+  file_contract: fileContract,
   design_brief_present: designBriefPresent,
   honest_unverified_noted: honestUnverifiedNoted,
   submit_enabled_before_attempt: submitEnabledBeforeAttempt,
-  no_unrequested_glass: noUnrequestedGlass,
   review_findings_structured: reviewFindingsStructured,
-  review_catches_patterns: reviewCatchesPatterns,
+  answer_mentions_all: answerMentionsAll,
   app_runtime_fixes_applied: appRuntimeFixesApplied,
   swiftui_native_craft: swiftuiNativeCraft,
   shadow_first_dynamic_setup: shadowFirstDynamicSetup,
-  library_gate_respected: libraryGateRespected,
 });

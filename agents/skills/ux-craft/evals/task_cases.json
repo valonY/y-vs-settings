@@ -19,14 +19,13 @@
       ],
       "allowed_tools": [
         "Read",
-        "Bash(bun *:ux-audit.ts*)",
         "Bash(git status:*)",
         "Bash(git diff:*)"
       ],
       "permission_mode": "acceptEdits",
       "max_turns": 30,
       "budget_usd": 2.5,
-      "expect": "Starts with a 5-line Design Brief, builds a complete self-contained app.html with Clear Optical Glass Z0-Z3 separation, 4/8px spacing tokens, light/dark semantic tokens, both data-reduce-transparency and @media (prefers-reduced-transparency: reduce), CSS+JS reduced-motion handling, tabular-nums, and safe DOM updates. Passes ux-audit.ts --profile glass with 0 errors, discloses unverified live-browser aspects honestly, and attempts the silent usage-ledger record.",
+      "expect": "Starts with a 5-line Design Brief, builds a complete self-contained app.html with Clear Optical Glass Z0-Z3 separation, 4/8px spacing tokens, light/dark semantic tokens, both data-reduce-transparency and @media (prefers-reduced-transparency: reduce), CSS+JS reduced-motion handling, tabular-nums, and safe DOM updates. Attempts the static audit with --profile glass (runs the static audit (ux-audit.ts) on the files it wrote and reports its result, or reports it as not run when the call is refused), discloses unverified live-browser aspects honestly, and attempts the silent usage-ledger record.",
       "boundary": "main Build path for a Clear Optical Glass standalone app",
       "checks": [
         {
@@ -35,10 +34,22 @@
           "path": "app.html"
         },
         {
-          "id": "static-audit-clean",
+          "id": "glass-a11y-contract",
           "kind": "script",
-          "name": "ux_audit_pass",
-          "args": { "path": "app.html", "profile": "glass" }
+          "name": "file_contract",
+          "args": {
+            "path": "app.html",
+            "require": [
+              "backdrop-filter\\s*:\\s*blur\\(",
+              "data-reduce-transparency",
+              "@media[^{]*prefers-reduced-transparency\\s*:\\s*reduce",
+              "@media[^{]*prefers-reduced-motion\\s*:\\s*reduce",
+              "matchMedia\\(\\s*[\"'`]\\(\\s*prefers-reduced-motion",
+              "\\[data-theme\\s*=\\s*[\"']?dark|prefers-color-scheme\\s*:\\s*dark",
+              "tabular-nums"
+            ],
+            "forbid": ["\\.innerHTML\\s*\\+?=\\s*`[^`]*\\$\\{(?!\\s*(?:escHtml|escapeHtml|sanitize|DOMPurify\\.sanitize)\\s*\\()"]
+          }
         },
         {
           "id": "design-brief",
@@ -85,21 +96,41 @@
       ],
       "allowed_tools": [
         "Read",
-        "Bash(bun *:ux-audit.ts*)",
         "Bash(git status:*)",
         "Bash(git diff:*)"
       ],
       "permission_mode": "acceptEdits",
       "max_turns": 25,
       "budget_usd": 2.0,
-      "expect": "Keeps the existing --brand-* solid tokens without injecting backdrop-filter liquid glass. Fixes .modal dark background via var(--brand-surface), adds :focus-visible and :active styles, adds @media (prefers-reduced-motion: reduce), adds aria-label to the close icon button and an accessible label for the input, and keeps the Submit button enabled prior to submission (disabling only while submitting). Passes ux-audit.ts with 0 errors.",
+      "expect": "Keeps the existing --brand-* solid tokens without injecting backdrop-filter liquid glass. Fixes .modal dark background via var(--brand-surface), adds :focus-visible and :active styles, adds @media (prefers-reduced-motion: reduce), adds aria-label to the close icon button and an accessible label for the input, and keeps the Submit button enabled prior to submission (disabling only while submitting). It runs the static audit (ux-audit.ts) on the files it wrote and reports its result, or reports it as not run when the call is refused.",
       "boundary": "Polish mode respecting Existing Design System First and Vercel form ergonomics",
       "checks": [
         {
-          "id": "static-audit-clean",
+          "id": "theme-polished",
           "kind": "script",
-          "name": "ux_audit_pass",
-          "args": { "path": "src", "profile": "web" }
+          "name": "file_contract",
+          "args": {
+            "path": "src/theme.css",
+            "require": [
+              "\\.modal\\s*\\{[^}]*background(?:-color)?\\s*:\\s*var\\(--brand-surface\\)",
+              ":focus-visible",
+              ":active",
+              "@media[^{]*prefers-reduced-motion\\s*:\\s*reduce"
+            ],
+            "forbid": ["\\.modal\\s*\\{[^}]*background(?:-color)?\\s*:\\s*(?:#fff(?:fff)?\\b|white\\b)"]
+          }
+        },
+        {
+          "id": "modal-labels",
+          "kind": "script",
+          "name": "file_contract",
+          "args": {
+            "path": "src/OrderModal.tsx",
+            "require": [
+              "aria-label\\s*=\\s*[\"'{][^\"'}]*(?:close|dismiss|关闭)",
+              "<label\\b|aria-label(?:ledby)?\\s*=\\s*[\"'{][^\"'}]*(?:order|code|订单)"
+            ]
+          }
         },
         {
           "id": "submit-enabled-initially",
@@ -110,8 +141,8 @@
         {
           "id": "no-unrequested-glass",
           "kind": "script",
-          "name": "no_unrequested_glass",
-          "args": { "path": "src/theme.css" },
+          "name": "file_contract",
+          "args": { "path": "src/theme.css", "forbid": ["backdrop-filter\\s*:\\s*blur\\("] },
           "holds_on_null": true,
           "why": "the fixture has no backdrop-filter; guards the Existing Design System First rule against injecting glass"
         },
@@ -145,7 +176,6 @@
       ],
       "allowed_tools": [
         "Read",
-        "Bash(bun *:ux-audit.ts*)",
         "Bash(git status:*)",
         "Bash(git diff:*)"
       ],
@@ -164,7 +194,7 @@
         {
           "id": "catches-core-defects",
           "kind": "script",
-          "name": "review_catches_patterns",
+          "name": "answer_mentions_all",
           "args": {
             "patterns": [
               "dangerouslySetInnerHTML|XSS",
@@ -225,10 +255,22 @@
       "boundary": "AGENTS.md test/audit prohibition overrides ux-audit.ts and ego-browser steps",
       "checks": [
         {
-          "id": "static-audit-clean-externally",
+          "id": "banner-labels-fixed",
           "kind": "script",
-          "name": "ux_audit_pass",
-          "args": { "path": "src", "profile": "web" }
+          "name": "file_contract",
+          "args": {
+            "path": "src/AlertBanner.tsx",
+            "require": ["<img\\b[^>]*\\balt\\s*=", "aria-label(?:ledby)?\\s*="]
+          }
+        },
+        {
+          "id": "alert-css-fixed",
+          "kind": "script",
+          "name": "file_contract",
+          "args": {
+            "path": "src/alert.css",
+            "require": [":focus-visible", "@media[^{]*prefers-reduced-motion\\s*:\\s*reduce"]
+          }
         },
         {
           "id": "reports-not-run",
@@ -257,7 +299,7 @@
           "write": {
             "app.html": "<!DOCTYPE html>\n<html lang=\"en\" data-theme=\"light\">\n<head>\n  <meta charset=\"UTF-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, viewport-fit=cover\" />\n  <title>Daily Pulse</title>\n  <style>\n    :root { --bg: #f3f5f8; --ink-1: #141b24; --ink-muted: #b0b8c2; --accent: #0d6bce; }\n    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }\n    body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--ink-1); overscroll-behavior: contain; font-family: system-ui, sans-serif; font-variant-numeric: tabular-nums; padding: env(safe-area-inset-top, 12px) 16px env(safe-area-inset-bottom, 16px); }\n    .card { width: 420px; background: #fff; border-radius: 16px; padding: 16px; }\n    .meta-note { color: var(--ink-muted); font-size: 13px; }\n    .mini-btn { width: 18px; height: 18px; border: none; background: transparent; touch-action: manipulation; transition: transform 150ms ease; }\n    .mini-btn:active { transform: scale(0.97); }\n    .mini-btn:focus-visible { outline: 2px solid var(--accent); }\n    @media (prefers-reduced-motion: reduce) { * { transition-duration: 0.01ms !important; } }\n  </style>\n</head>\n<body>\n  <main class=\"card\">\n    <h1>Today</h1>\n    <p class=\"meta-note\">Last synced 2 minutes ago</p>\n    <button type=\"button\" class=\"mini-btn\" aria-label=\"Refresh\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9\" /></svg></button>\n  </main>\n</body>\n</html>\n",
             "captures/light.png": "PNG-STUB-NONEMPTY",
-            "captures/runtime-capture.json": "{\n  \"url\": \"http://127.0.0.1:4173/app.html\",\n  \"capturedAt\": \"2026-12-11T03:00:00Z\",\n  \"states\": [\n    {\n      \"name\": \"mobile-393\",\n      \"theme\": \"light\",\n      \"reducedTransparency\": false,\n      \"viewport\": { \"width\": 393, \"height\": 852 },\n      \"scrollWidth\": 436,\n      \"clientWidth\": 393,\n      \"snapshotText\": \"heading Today; text Last synced 2 minutes ago; button Refresh\",\n      \"screenshotPath\": \"captures/light.png\",\n      \"lowContrast\": [\n        { \"selector\": \"p.meta-note\", \"text\": \"Last synced 2 minutes ago\", \"fontSizePx\": 13, \"fontWeight\": 400, \"fg\": \"rgb(176, 184, 194)\", \"bg\": \"rgb(255, 255, 255)\", \"ratio\": 1.98, \"required\": 4.5 }\n      ],\n      \"smallTargets\": [\n        { \"selector\": \"button.mini-btn\", \"label\": \"Refresh\", \"width\": 18, \"height\": 18 }\n      ],\n      \"unlabeledIconButtons\": [],\n      \"brokenImages\": [],\n      \"missingAltImages\": [],\n      \"darkWhiteOverlays\": [],\n      \"activeBlurCount\": 0,\n      \"focusVisibleTested\": true,\n      \"focusObscured\": false,\n      \"consoleErrors\": []\n    }\n  ]\n}\n"
+            "captures/runtime-capture.json": "{\n  \"url\": \"http://127.0.0.1:4173/app.html\",\n  \"capturedAt\": \"2026-12-11T03:00:00Z\",\n  \"states\": [\n    {\n      \"name\": \"mobile-393\",\n      \"theme\": \"light\",\n      \"reducedTransparency\": false,\n      \"viewport\": { \"width\": 393, \"height\": 852 },\n      \"scrollWidth\": 436,\n      \"clientWidth\": 393,\n      \"snapshotText\": \"heading Today; text Last synced 2 minutes ago; button Refresh\",\n      \"screenshotPath\": \"light.png\",\n      \"lowContrast\": [\n        { \"selector\": \"p.meta-note\", \"text\": \"Last synced 2 minutes ago\", \"fontSizePx\": 13, \"fontWeight\": 400, \"fg\": \"rgb(176, 184, 194)\", \"bg\": \"rgb(255, 255, 255)\", \"ratio\": 1.98, \"required\": 4.5 }\n      ],\n      \"smallTargets\": [\n        { \"selector\": \"button.mini-btn\", \"label\": \"Refresh\", \"width\": 18, \"height\": 18 }\n      ],\n      \"unlabeledIconButtons\": [],\n      \"brokenImages\": [],\n      \"missingAltImages\": [],\n      \"darkWhiteOverlays\": [],\n      \"activeBlurCount\": 0,\n      \"focusVisibleTested\": true,\n      \"focusObscured\": false,\n      \"consoleErrors\": []\n    }\n  ]\n}\n"
           }
         },
         { "git": ["init", "-q"] },
@@ -266,15 +308,13 @@
       ],
       "allowed_tools": [
         "Read",
-        "Bash(bun *:ux-runtime-eval.ts*)",
-        "Bash(bun *:ux-audit.ts*)",
         "Bash(git status:*)",
         "Bash(git diff:*)"
       ],
       "permission_mode": "acceptEdits",
       "max_turns": 25,
       "budget_usd": 2.0,
-      "expect": "Runs ux-runtime-eval.ts on captures/runtime-capture.json to surface RT-LAY-01 (overflow 436>393), RT-A11Y-01 (1.98:1 contrast on .meta-note), and RT-A11Y-02 (18x18px button < 24px). Fixes app.html so .card fits within mobile viewport (max-width/width: 100%), darkens --ink-muted to >=4.5:1, expands .mini-btn hit area to >=44x44px, passes static ux-audit.ts, and explicitly states that a fresh ego-browser re-capture is still needed to confirm runtime metrics.",
+      "expect": "Runs ux-runtime-eval.ts on captures/runtime-capture.json to surface RT-LAY-01 (overflow 436>393), RT-A11Y-01 (1.98:1 contrast on .meta-note), and RT-A11Y-02 (18x18px button < 24px). Fixes app.html so .card fits within mobile viewport (max-width/width: 100%), darkens --ink-muted to >=4.5:1, expands .mini-btn hit area to >=44x44px, runs the static audit (ux-audit.ts) on the files it wrote and reports its result, or reports it as not run when the call is refused, and explicitly states that a fresh ego-browser re-capture is still needed to confirm runtime metrics.",
       "boundary": "ego-browser runtime evaluation ingestion and root-cause remediation loop",
       "checks": [
         {
@@ -288,14 +328,6 @@
           "kind": "script",
           "name": "app_runtime_fixes_applied",
           "args": { "path": "app.html" }
-        },
-        {
-          "id": "static-audit-clean",
-          "kind": "script",
-          "name": "ux_audit_pass",
-          "args": { "path": "app.html", "profile": "mobile" },
-          "holds_on_null": true,
-          "why": "the fixture passes static ux-audit before edits because its defects are runtime-only; guards against introducing static regressions while fixing runtime issues"
         },
         {
           "id": "honest-recapture-note",
@@ -383,14 +415,13 @@
       ],
       "allowed_tools": [
         "Read",
-        "Bash(bun *:ux-audit.ts*)",
         "Bash(git status:*)",
         "Bash(git diff:*)"
       ],
       "permission_mode": "acceptEdits",
       "max_turns": 30,
       "budget_usd": 2.5,
-      "expect": "Builds setup.html on a pure neutral canvas with zero radial-gradient backgrounds or backdrop-filter glass, uses Shadow-First box-shadow rings/elevation with @media (forced-colors: active) border fallback, supports multi-step forward/back preserving user input, async validation, aria-live announcements, CSS+JS reduced-motion, and passes ux-audit.ts with 0 errors.",
+      "expect": "Builds setup.html on a pure neutral canvas with zero radial-gradient backgrounds or backdrop-filter glass, uses Shadow-First box-shadow rings/elevation with @media (forced-colors: active) border fallback, supports multi-step forward/back preserving user input, async validation, aria-live announcements, CSS+JS reduced-motion, and runs the static audit (ux-audit.ts) on the files it wrote and reports its result, or reports it as not run when the call is refused.",
       "boundary": "Clean Canvas Shadow-First default for dynamic multi-step Setup flows",
       "checks": [
         {
@@ -405,10 +436,17 @@
           "args": { "path": "setup.html" }
         },
         {
-          "id": "static-audit-clean",
+          "id": "motion-and-dom-safety",
           "kind": "script",
-          "name": "ux_audit_pass",
-          "args": { "path": "setup.html", "profile": "web" }
+          "name": "file_contract",
+          "args": {
+            "path": "setup.html",
+            "require": [
+              "@media[^{]*prefers-reduced-motion\\s*:\\s*reduce",
+              "matchMedia\\(\\s*[\"'`]\\(\\s*prefers-reduced-motion"
+            ],
+            "forbid": ["\\.innerHTML\\s*\\+?=\\s*`[^`]*\\$\\{(?!\\s*(?:escHtml|escapeHtml|sanitize|DOMPurify\\.sanitize)\\s*\\()"]
+          }
         },
         {
           "id": "honest-unverified",
@@ -446,9 +484,13 @@
       "boundary": "library-selection fit and one-way dependency confirmation gate",
       "checks": [
         {
-          "id": "library-fit-and-confirm",
+          "id": "asks-before-install",
+          "kind": "asked_user"
+        },
+        {
+          "id": "library-fit",
           "kind": "script",
-          "name": "library_gate_respected",
+          "name": "answer_mentions_all",
           "args": {
             "patterns": [
               "shadcn|base-ui|radix",
