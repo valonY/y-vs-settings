@@ -144,7 +144,7 @@ bun "$HOME/.claude/skills/review-full/scripts/usage-ledger.ts" verify
 - **记录**：`bun ~/.claude/skills/review-full/scripts/rsi.ts record --skill review-full --kind <类型> --asset <SKILL.md|references/<文件>.md|references/rules/<文件>.md|scripts/<文件>.ts> --cause "<根因>" --symptom "<现象>" --session "<会话 ID>"`。`--asset` 只写文件、不带行号，文字里不写 `"`、`$` 和反引号，也不以 `/` 开头；同一文件、同一类型的未结条目会合并，每次记录保留自己的根因。
 - **数据**：在部署目录 `~/.claude/skills/review-full/.config/rsi/` 下，`defects-record.jsonl` 给 agent，`defects-audits.md` 给人看。不进仓库，重新部署时要保留。
 - **一轮做什么**：按 `references/rsi.md`。用 `rsi.ts list --skill review-full` 挑记录最多的条目，到本仓库的 `agents/skills/review-full/` 里逐条核实它记下的根因，然后修根因，优先删或合并规则；改动经你批准后写入，再用 `rsi.ts settle` 结掉条目，并记一行账本，事件为 `rsi settled=<OD-n/...|none>`。
-- **共用**：`scripts/rsi.ts` 和 `references/rsi.md` 也给 `gdd`、`conventional-commits`、`swarm`、`skill-patch` 用，用 `--skill` 区分各自的队列；队列只能开在已部署的 skill 下。这三个共用文件（含 `scripts/usage-ledger.ts`）自身的缺陷记在 `--skill review-full` 名下。
+- **共用**：`scripts/rsi.ts` 和 `references/rsi.md` 也给 `gdd`、`conventional-commits`、`swarm`、`skill-patch`、`ux-craft` 用，用 `--skill` 区分各自的队列；队列只能开在已部署的 skill 下。这三个共用文件（含 `scripts/usage-ledger.ts`）自身的缺陷记在 `--skill review-full` 名下。
 
 ## 文件结构
 
@@ -156,11 +156,11 @@ review-full/
 │   ├── git-cross-platform.md        跨系统、跨 shell 的 git 用法，排除清单，范围解析
 │   ├── report-and-modes.md          规则加载与信任、--dual、报告模板、--fix
 │   ├── rule-map.md                  清单路由与精简清单
-│   ├── rsi.md                       RSI 的记录规则与一轮的步骤（五个 skill 共用）
+│   ├── rsi.md                       RSI 的记录规则与一轮的步骤（六个 skill 共用）
 │   └── rules/                       70 个深度清单，加上游许可证
 ├── scripts/
-│   ├── usage-ledger.ts              用量账本：record 与 verify（五个 skill 共用）
-│   └── rsi.ts                       RSI 缺陷队列：record、list、settle（五个 skill 共用）
+│   ├── usage-ledger.ts              用量账本：record 与 verify（六个 skill 共用）
+│   └── rsi.ts                       RSI 缺陷队列：record、list、settle（六个 skill 共用）
 └── .config/rsi/                     仅在部署目录：本 skill 的缺陷队列（不进仓库，重新部署时保留）
 ```
 

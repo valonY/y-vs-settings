@@ -103,7 +103,7 @@ Write 模式下只要创建了提交，最后一步就静默调用已部署的 `
 
 - **记录**：`bun ~/.claude/skills/review-full/scripts/rsi.ts record --skill conventional-commits --kind <类型> --asset <SKILL.md|references/<文件>.md> --cause "<根因>" --symptom "<现象>" --session "<会话 ID>"`。`--asset` 只写文件、不带行号，文字里不写 `"`、`$` 和反引号，也不以 `/` 开头；同一文件、同一类型的未结条目会合并，每次记录保留自己的根因。记录前 agent 先读 `../review-full/references/rsi.md` 的记录一节；共用的 `rsi.md`、`rsi.ts`、`usage-ledger.ts` 的缺陷记在 `review-full` 名下。
 - **数据**：在部署目录 `~/.claude/skills/conventional-commits/.config/rsi/` 下，不进仓库，重新部署时要保留。
-- **一轮做什么**：按 `../review-full/references/rsi.md`（五个 skill 共用）。到本仓库的 `agents/skills/conventional-commits/` 里核实并修根因，优先删或合并规则；改动经你批准后写入，结掉条目，并记一行账本，事件为 `rsi settled=<OD-n/...|none>`。
+- **一轮做什么**：按 `../review-full/references/rsi.md`（六个 skill 共用）。到本仓库的 `agents/skills/conventional-commits/` 里核实并修根因，优先删或合并规则；改动经你批准后写入，结掉条目，并记一行账本，事件为 `rsi settled=<OD-n/...|none>`。
 
 ## 文件结构
 

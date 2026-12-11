@@ -78,7 +78,7 @@ type Verdict = "PASS" | "FAIL" | "WARN" | "SKIP" | "INFO";
 const VERDICTS: Verdict[] = ["PASS", "FAIL", "WARN", "SKIP", "INFO"];
 
 /** Skills this repository deploys to `<config>/skills/`. */
-const SKILLS = ["code-change", "handoff", "conventional-commits", "review-full", "swarm", "grilling", "kpi", "gdd", "skill-patch"];
+const SKILLS = ["code-change", "handoff", "conventional-commits", "review-full", "swarm", "grilling", "kpi", "gdd", "skill-patch", "ux-craft"];
 
 /** Deployed path of the usage-ledger script, relative to the config directory. */
 const LEDGER_SCRIPT = "skills/review-full/scripts/usage-ledger.ts";

@@ -1,6 +1,6 @@
 # RSI: recording and rounds
 
-Shared by every skill that records its own defects: `gdd`, `review-full`, `conventional-commits`, `swarm`, `skill-patch`. Each one has an RSI section in its `SKILL.md` with its `record` command, its examples and when its rounds run. Below, `<skill>` is that skill's name, as in `--skill <skill>`.
+Shared by every skill that records its own defects: `gdd`, `review-full`, `conventional-commits`, `swarm`, `skill-patch`, `ux-craft`. Each one has an RSI section in its `SKILL.md` with its `record` command, its examples and when its rounds run. Below, `<skill>` is that skill's name, as in `--skill <skill>`.
 
 ## Recording
 

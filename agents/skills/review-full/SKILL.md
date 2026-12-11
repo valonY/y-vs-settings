@@ -206,4 +206,4 @@ Before recording, read the Recording section of `${CLAUDE_SKILL_DIR}/references/
 - `${CLAUDE_SKILL_DIR}/references/rules/*.md` — Deep per-language checklists, read on demand (adapted from alibaba/open-code-review, Apache-2.0).
 - `${CLAUDE_SKILL_DIR}/references/report-and-modes.md` — Templates, `REVIEW.md` trust, `--dual`, `--fix`.
 - `${CLAUDE_SKILL_DIR}/scripts/usage-ledger.ts` — Usage ledger: `record` (Phase 8) and `verify` (checks the hash chain).
-- `${CLAUDE_SKILL_DIR}/references/rsi.md` and `${CLAUDE_SKILL_DIR}/scripts/rsi.ts` — RSI recording and rounds, shared with `gdd`, `conventional-commits`, `swarm` and `skill-patch`.
+- `${CLAUDE_SKILL_DIR}/references/rsi.md` and `${CLAUDE_SKILL_DIR}/scripts/rsi.ts` — RSI recording and rounds, shared with `gdd`, `conventional-commits`, `swarm`, `skill-patch` and `ux-craft`.
