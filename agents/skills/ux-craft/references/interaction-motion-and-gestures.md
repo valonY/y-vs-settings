@@ -1,42 +1,44 @@
 # Interaction Design, Motion Physics & Silky Component Choreography
 
-本手册整合 Emil Kowalski（`emil-design-eng` / *animations.dev* / Sonner / Vaul）、Rauno Freiberg（*Invisible Details of Interaction Design*）、Apple WWDC18/23、Google Material 3 Expressive 与 `app-craft-pro` 物理手感精华。核心铁律：**速度与丝滑感优先，GPU 合成层优先，高频操作零阻塞。**
+This reference draws on Emil Kowalski (`emil-design-eng` / *animations.dev* / Sonner / Vaul), Rauno Freiberg (*Invisible Details of Interaction Design*), Apple WWDC18/23, Google Material 3 Expressive and the `app-craft-pro` physical-feel notes. Core principles: **speed and smoothness first, GPU-composited properties first, no blocking on frequent actions.**
+
+The timings, curves and motion styles below are defaults for a new build that has no existing design system or brand. The user's request, the project's brand or its existing design system overrides them. Reduced-motion rules stay binding.
 
 ---
 
-## 1. 动效决策四问（Emil Kowalski Animation Decision Framework）
+## 1. Four Motion Decision Questions (Emil Kowalski Animation Decision Framework)
 
-写任何一行动画代码前，必须按顺序回答 4 个问题：
+Before you write any animation code, answer these 4 questions in order:
 
-1. **它该不该动？（操作频率决定一切）**
-   - **每天 100+ 次 / 键盘快捷键触发**（如命令面板、键盘列表上下移动）：**零动画**（Raycast 原则：动画会让高频动作显得迟钝）；
-   - **每天几十次**（常规 Hover、表单切换）：极克制或极速（`100–160ms`）；
-   - **偶发操作**（分段切换、步骤切换、下拉菜单、弹窗、Toast）：标准克制动效（`160–240ms`）；
-   - **极少/首次操作**（部署完成确认、首次引导）：允许一次精心编排的轻盈点缀。
-2. **动效的业务目的是什么？** 空间连续性 / 状态变化指示 / 触觉确认 / 防生硬闪跳——仅因“好看”且高频出现就删掉。
-3. **选什么缓动曲线？（严禁对 UI 使用 `ease-in`！）**
-   - `ease-in` 起步慢，恰好在人眼最专注的前 50ms 显得拖沓；**所有 UI 入场与控件响应一律用自定义强 `ease-out`**；
-   - 屏内元素位移/滑块移动可用强 `ease-out` 或强 `ease-in-out`；颜色/透明渐变用 `ease`；匀速进度用 `linear`：
+1. **Should it move at all? (Frequency decides.)**
+   - **100+ times a day, or triggered by keyboard shortcuts** (command palette, moving up and down a list with the keyboard): **no animation** by default (Raycast principle: animation makes frequent actions feel slow).
+   - **Dozens of times a day** (ordinary hover, form toggles): very restrained or very fast (`100–160ms`).
+   - **Occasional** (segment switches, step changes, dropdowns, modals, toasts): standard restrained motion (`160–240ms`).
+   - **Rare or first-time** (deploy-complete confirmation, first-run onboarding): one light, choreographed accent is acceptable.
+2. **What is the motion for?** Spatial continuity, state-change signal, tactile confirmation, or avoiding a hard jump. If it is there only to look nice and it runs often, remove it.
+3. **Which easing curve? (Avoid `ease-in` on UI by default.)**
+   - `ease-in` starts slowly, so it feels sluggish in the first 50ms, when the eye is most focused. **Default to a strong custom `ease-out` for every UI entrance and control response.**
+   - On-screen movement and thumb slides can use a strong `ease-out` or a strong `ease-in-out`; colour and opacity fades use `ease`; constant-rate progress uses `linear`:
    ```css
    :root {
-     /* Emil Kowalski 经典强缓出：起步极快、落位如丝绸收尾 */
+     /* Emil Kowalski's strong ease-out: very fast start, soft settle */
      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-     /* 屏内大位移/形变 */
+     /* Large on-screen movement or morph */
      --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-     /* iOS 抽屉曲线 */
+     /* iOS drawer curve */
      --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
    }
    ```
-4. **时长上限**：普通 UI 交互严控在 **`< 300ms`**（按钮按压 `100–160ms`、Tooltip/小浮窗 `125–180ms`、分段滑块/下拉菜单 `180–240ms`、抽屉/弹窗 `200–350ms`；退出应略快于入场）。
+4. **Duration ceiling**: by default, keep standard UI interactions **`< 300ms`** (button press `100–160ms`, tooltips and small popovers `125–180ms`, segment thumbs and dropdowns `180–240ms`, drawers and modals `200–350ms`; exits slightly faster than entrances).
 
 ---
 
-## 2. 丝滑分段控件（Segmented Control）与 Tab 切换黄金配方
+## 2. Silky Segmented Controls & Tab Switching
 
-> **社区血泪教训（`emil-design-eng` 实证）**：Motion（Framer Motion）的 `layout` / `layoutId` 共享布局动画在**所有版本均运行在 JS 主线程**。Vercel 控制台曾因 Tab 使用 `layoutId` 在页面渲染期丢帧，最终切换回 **GPU 合成层 CSS `transform` / `clip-path`** 彻底解决。并且 `layoutId` 混用 CSS 类圆角（如 `rounded-lg`）或嵌在父级位移动画内时，FLIP `scaleX` 投影极易引发圆角变形与卡顿感！
+> **Note (from `emil-design-eng`)**: Motion (Framer Motion) `layout` / `layoutId` shared layout animations **run on the JS main thread in all versions**. The Vercel dashboard tabs used `layoutId` and dropped frames while the page rendered; switching to **GPU-composited CSS `transform` / `clip-path`** fixed it. When `layoutId` is mixed with class-based CSS radii (such as `rounded-lg`) or nested inside a parent that animates position, the FLIP `scaleX` projection easily distorts the corners and stutters.
 
-### 2.1 等宽分段控件（如 3 档团队规模）：纯 GPU `translate3d` 滑块（首选）
-零 JS 测量、零圆角拉伸、120fps 合成层运行、**中途连点 100% 可无缝打断重定向**：
+### 2.1 Fixed-Width Segmented Control (e.g. 3 team sizes): Pure GPU `translate3d` Thumb (Preferred)
+No JS measurement, no radius stretching, runs on the compositor at up to 120fps, and **rapid repeated clicks always retarget smoothly mid-flight**:
 
 ```css
 [data-slot="segmented-control"] {
@@ -64,7 +66,7 @@
 [data-slot="segmented-item"] {
   position: relative;
   z-index: 1;
-  font-weight: 500; /* 恒定字重：切态只变 color，绝不切 500→600 引起文字宽度瞬跳 */
+  font-weight: 500; /* Constant weight: change only color between states; switching 500→600 makes text width jump */
   color: var(--ink-3);
   transition: color 180ms ease;
 }
@@ -73,31 +75,31 @@
 }
 ```
 
-### 2.2 不等宽 Tab 栏（如 `TOML | package.json | CLI`）：两种零变形丝滑方案
-1. **方案 A · 测量 + GPU `translate3d` + `width` 或 `clip-path: inset(...)`（Emil Kowalski 招牌技法）**：
-   - **Emil 双层 `clip-path: inset()`**：复制一份视觉上高亮激活的 Tab 层（`aria-hidden="true"`, `pointer-events: none`）叠在原 Tab 栏正上方，用 `clip-path: inset(0px rightPx 0px leftPx round 8px)` + `transition: clip-path 220ms var(--ease-out)` 滑过——滑块边界扫过文字的瞬间连文字颜色都像液体一样逐像素同步切换，**丝滑度天花板**！
-   - 若要让滑块自带外部 `box-shadow`（注意 `clip-path` 会裁掉外部投影），则使用一个独立的 `[data-slot="tabs-indicator"]` 层，读取选中按钮 `offsetLeft` / `offsetWidth`，以 `transform: translate3d(x, 0, 0)` + `width`（首帧不动画防页面初次加载滑入，交互后 `transition: transform 220ms var(--ease-out), width 220ms var(--ease-out)`）呈现柔和阴影胶囊，同时保持文字 `font-weight: 500` 恒定不变。
-2. **若确需使用 Motion `layoutId`**：必须用 `<LayoutGroup id="...">` 作用域隔离、脱离父级 `transform` 容器、内联声明 `style={{ borderRadius: 8 }}` 触发自动圆角逆校正，并采用流畅柔和参数 `{ type: "spring", visualDuration: 0.24, bounce: 0.08 }`（切忌高刚度高阻尼发死）。
+### 2.2 Variable-Width Tab Bar (e.g. `TOML | package.json | CLI`): Two Distortion-Free Options
+1. **Option A: measurement + GPU `translate3d` + `width`, or `clip-path: inset(...)` (Emil Kowalski)**:
+   - **Emil's two-layer `clip-path: inset()`**: duplicate the tab row as a highlighted active layer (`aria-hidden="true"`, `pointer-events: none`) and stack it directly over the original row. Slide it with `clip-path: inset(0px rightPx 0px leftPx round 8px)` + `transition: clip-path 220ms var(--ease-out)`. As the edge sweeps over the text, the text colour switches pixel by pixel in sync.
+   - If the indicator needs its own outer `box-shadow` (`clip-path` clips outer shadows), use a separate `[data-slot="tabs-indicator"]` layer. Read the selected button's `offsetLeft` / `offsetWidth` and render a soft shadowed pill with `transform: translate3d(x, 0, 0)` + `width`. Do not animate the first frame, so the pill does not slide in on initial page load; after the first interaction, use `transition: transform 220ms var(--ease-out), width 220ms var(--ease-out)`. Keep the label `font-weight: 500` constant.
+2. **If you need Motion `layoutId`**: scope it with `<LayoutGroup id="...">`, keep it out of parent `transform` containers, declare an inline `style={{ borderRadius: 8 }}` so Motion corrects the radius automatically, and use smooth, soft parameters `{ type: "spring", visualDuration: 0.24, bounce: 0.08 }` (avoid high stiffness with high damping, which feels dead).
 
 ---
 
-## 3. 通用微交互与性能铁律
+## 3. General Micro-Interactions & Performance Rules
 
-1. **按压触觉反馈**：所有可点击按钮配 `:active { transform: scale(0.97); }`（`transition: transform 150ms var(--ease-out)`，绝不低于 `0.95`）。
-2. **禁止从 `scale(0)` 入场**：卡片/浮窗/下拉菜单从 `scale(0.95)` + `opacity: 0` 起步；Popover/Dropdown 必须设触发点对齐的 `transform-origin`（居中 Modal 除外）。
-3. **悬停态防触屏粘滞**：所有纯视觉 `:hover` 抬升或缩放动效必须包在 `@media (hover: hover) and (pointer: fine)` 中，防止手机轻点后悬停态卡死。
-4. **Tooltip 首慢续快**：首次悬浮延迟 `300–400ms` 防误触；同组连续切换时跳过延迟与过渡（`data-instant` 设为 `0ms`）。
-5. **用 CSS Transition / `@starting-style` 替代 Keyframes**：高频可中断 UI（Toast、抽屉、滑块、展开区）用 CSS transitions 实现天然可中断重定向；`@keyframes` 中途重触发会生硬归零。
-6. **避免高频更新父容器 CSS 变量**：拖拽/跟手交互时绝不在大容器上每帧 `setProperty('--y', ...)`（会触发全部子节点样式重算），直接修改目标元素的 `element.style.transform`。
-7. **仅动合成层属性**：严禁 `transition: all`；优先 `transform`、`opacity`、`clip-path`（必要时可搭配极轻 `filter: blur(2px)` 掩盖文字交叉淡入重影，且 blur `< 20px`）。
+1. **Press feedback**: by default, give clickable buttons `:active { transform: scale(0.97); }` (`transition: transform 150ms var(--ease-out)`; do not go below `0.95`).
+2. **Avoid entering from `scale(0)`**: start cards, popovers and dropdown menus at `scale(0.95)` + `opacity: 0`. Set popover/dropdown `transform-origin` to the trigger (centred modals excepted).
+3. **No sticky hover on touch**: wrap every visual-only `:hover` lift or scale in `@media (hover: hover) and (pointer: fine)`, so the hover state does not stick after a tap on a phone.
+4. **Tooltips: slow first, fast after**: delay the first hover `300–400ms` to avoid accidental triggers; when moving between tooltips in the same group, skip the delay and transition (set `data-instant` to `0ms`).
+5. **Prefer CSS transitions / `@starting-style` over keyframes**: build frequent, interruptible UI (toasts, drawers, thumbs, expanding regions) with CSS transitions, which retarget naturally when interrupted. A `@keyframes` animation retriggered mid-flight snaps back to the start.
+6. **Avoid frequent CSS variable updates on parent containers**: during drag or pointer-following interactions, do not call `setProperty('--y', ...)` on a large container every frame (it recalculates styles for every descendant). Set `element.style.transform` on the target element directly.
+7. **Animate compositor properties only**: avoid `transition: all`; prefer `transform`, `opacity` and `clip-path` (if needed, add a light `filter: blur(2px)` to mask ghosting in text cross-fades, and keep blur `< 20px`).
 
 ---
 
-## 4. 弹簧物理引擎（Spatial vs Effects + JS 级防晕与休眠）
+## 4. Spring Physics (Spatial vs Effects, JS-Level Reduced Motion & Sleep)
 
-用于**真正需要手势惯性/可中断拖拽**的场景（抽屉、侧滑返回、拖拽排序）：
-- **Material 3 Expressive 双类分工**：**Spatial Springs**（位移/缩放，可带极克制回弹）；**Effects Springs**（颜色/透明度，必须临界阻尼零过冲）；
-- **JS 级 `prefers-reduced-motion` 短路** + **收敛后自动停 `requestAnimationFrame`** + **`IntersectionObserver` / `visibilitychange` 离屏与切后台休眠**（绝不空转 rAF）。
+Use springs where **gesture momentum or interruptible drag is actually needed** (drawers, swipe-back, drag-to-reorder):
+- **Material 3 Expressive two-class split**: **Spatial Springs** (position and scale; a very restrained bounce is acceptable); **Effects Springs** (colour and opacity; critically damped, zero overshoot).
+- **JS-level `prefers-reduced-motion` short-circuit** + **stop `requestAnimationFrame` once the spring settles** + **sleep off-screen and in background tabs with `IntersectionObserver` / `visibilitychange`** (do not leave rAF spinning idle).
 
 ```ts
 export const SPRING_PRESETS = {
@@ -127,17 +129,17 @@ export function prefersReducedMotion(): boolean {
 
 ---
 
-## 5. 动态多步流程编排（Setup 向导 / 异步交互 / 实时联动）
+## 5. Dynamic Multi-Step Flow Choreography (Setup Wizards / Async Interaction / Live Sync)
 
-1. **方向感知与可打断回退**：多步切换采用轻位移（`±14–18px` + `opacity`，`180–220ms var(--ease-out)`）；随时允许中途回退，**完整保留用户草稿**。
-2. **条件分支平滑展开**：React 用 `AnimatePresence` / CSS 用 `grid-template-rows: 0fr → 1fr` + `opacity` 平滑过渡，无瞬闪。
-3. **异步校验与分阶段提交**：防抖 `250–320ms` + 请求序号/`AbortController` 竞态丢弃；提交中展示清晰阶段进度，支持失败就地重试且不清空输入；状态变更走 `aria-live="polite"` + 焦点有序迁移。
+1. **Direction-aware, interruptible back navigation**: step changes use a small shift (`±14–18px` + `opacity`, `180–220ms var(--ease-out)`). Allow going back at any point, and **keep the user's full draft**.
+2. **Smooth conditional branches**: in React use `AnimatePresence`; in CSS use `grid-template-rows: 0fr → 1fr` + `opacity`, with no flash.
+3. **Async validation and staged submission**: debounce `250–320ms` + discard stale responses with a request sequence number or `AbortController`. While submitting, show clear stage progress; on failure, allow retry in place without clearing input. Announce state changes through `aria-live="polite"` and move focus in order.
 
 ---
 
-## 6. 有意识的 `prefers-reduced-motion`（保状态、去位移）
+## 6. Intentional `prefers-reduced-motion` (Keep State, Drop Movement)
 
-遵循 `emil-design-eng` 与 `impeccable/audit.md`：**减弱动态不是粗暴全局 `0.01ms` 抹杀一切反馈**——去除大位移、缩放与晃动动画，**保留短促轻柔的 `opacity` / `color` 过渡（如 `120ms ease`）** 以维持状态可感知性；同时短路 JS 物理与 WebGL 循环：
+Following `emil-design-eng` and `impeccable/audit.md`: **reduced motion is not a blunt global `0.01ms` override that erases all feedback**. Remove large movement, scale and shake animations, and **keep short, soft `opacity` / `color` transitions (for example `120ms ease`)** so state changes stay perceivable. Also short-circuit JS physics and WebGL loops:
 
 ```css
 @media (prefers-reduced-motion: reduce) {

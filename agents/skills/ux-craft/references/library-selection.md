@@ -1,55 +1,57 @@
 # Library Selection & Ecosystem Fit (Web / React)
 
-本手册指导按真实产品需求挑选前端 UI、动效与图形 npm 生态库，避免“全靠手搓半残组件”与“简单页面硬塞重型引擎”两个极端。
+This reference helps you pick front-end UI, motion and graphics npm libraries for real product needs. It avoids two extremes: hand-rolling half-working components, and loading heavy engines into simple pages.
+
+The library preferences below are defaults. The user's request, the project's brand or its existing design system overrides them. The dependency confirmation gate (1.2) and the accessibility rules always apply.
 
 ---
 
-## 1. 选型铁律（对接 `AGENTS.md` 依赖门禁）
+## 1. Selection Rules (Matching the `AGENTS.md` Dependency Gate)
 
-1. **先查 `package.json`，绝不重复造轮子或双栈混装**：
-   - 已有 Radix UI / Base UI / React Aria / MUI / AntD 时，严格复用现有组件库，**禁止**在同一项目里再引入第二套无障碍原语或第二套动效库（如已有 `motion` 不再叠加 `gsap`，除非存在明确的滚动时间轴/SVG 变形刚需）。
-2. **新增依赖必须走确认门禁（One-Way Door）**：
-   - 除非用户请求中已点名该包（或明确授权选型安装），否则安装任何新 npm 包前必须列出：**精确包名、引入理由、包体/维护代价、以及是否核验过非废弃状态**，经用户确认后再执行安装。
-3. **杀鸡不用牛刀**：
-   - 纯 CSS 过渡、原生 `<dialog>`/`popover`、单页轻量交互或零依赖单文件原型，优先零外部依赖实现；
-   - 当需求涉及复杂 ARIA 焦点/键盘状态机、共享布局弹簧动画、复杂滚动时间轴、虚拟滚动大数据表、或实时 Shader/3D 渲染时，果断选用成熟生态库，绝不手写脆弱替代品。
+1. **Check `package.json` first; do not reinvent existing pieces or run two stacks side by side**:
+   - If Radix UI / Base UI / React Aria / MUI / AntD is already present, reuse that component library. **Do not** add a second accessibility-primitive library or a second motion library to the same project (for example, with `motion` present, do not add `gsap` unless there is a clear need for scroll timelines or SVG morphing).
+2. **A new dependency goes through the confirmation gate (One-Way Door)**:
+   - Unless the user's request already names the package (or explicitly authorises you to choose and install one), list the following before installing any new npm package: **the exact package name, why it is needed, its bundle size and maintenance cost, and whether you checked that it is not deprecated**. Install only after the user confirms.
+3. **Right-size the tool**:
+   - For plain CSS transitions, native `<dialog>`/`popover`, light single-page interactions or zero-dependency single-file prototypes, prefer an implementation with no external dependencies;
+   - When the need involves complex ARIA focus/keyboard state machines, shared-layout spring animation, complex scroll timelines, virtualised large data tables or real-time Shader/3D rendering, choose a mature ecosystem library instead of a fragile hand-written replacement.
 
 ---
 
-## 2. 按场景选型矩阵
+## 2. Selection Matrix by Scenario
 
-| 场景类别 | 首选库（按现代主流顺序） | 适用触发条件 | 避坑与不适用场景 |
+| Category | Preferred libraries (current mainstream order) | When to use | Pitfalls and when not to use |
 | :--- | :--- | :--- | :--- |
-| **组件体系与无障碍原语** | `shadcn/ui`（源码归属仓库；Tailwind v4 下默认 `@base-ui/react`，也支持 `radix-ui` / `@radix-ui/react-*`）<br>`react-aria-components` | 需要 Dialog、Select、Combobox、Popover、Tabs、Switch、Tooltip 等完整键盘导航与 ARIA 语义；需要完全掌控 Shadow-First / 品牌视觉样式 | 不在已有 AntD / MUI / Chakra 的老项目里再套一层 `shadcn/ui` |
-| **高频配套微组件** | 图标：`lucide-react` / `@tabler/icons-react`<br>通知：`sonner`<br>命令面板：`cmdk`<br>表格与虚拟列表：`@tanstack/react-table`、`@tanstack/react-virtual` | 标准图标系统、带 Undo 的 Toast 队列、`Cmd/Ctrl K` 指令栏、>100 行数据表或排序筛选 | 仅 3–5 个图标的轻量单页直接内联同线宽 SVG，不必整库引入 |
-| **UI 状态与布局动效** | `motion`（原 `framer-motion`，导入 `motion/react`）<br>移动抽屉：`vaul` | React 多步向导（Setup / Onboarding）方向感知切换、共享元素 `layoutId`、条件分支高度平滑过渡、可打断弹簧手势与 `AnimatePresence` 退场 | 仅简单 hover/opacity 切换用原生 CSS；全局必须包 `<MotionConfig reducedMotion="user">` |
-| **复杂时间轴与滚动叙事** | `gsap`（含 `ScrollTrigger` / `Flip` / `SplitText` / `MorphSVG`）<br>平滑滚动：`lenis` | 营销着陆页、滚动驱动分镜叙事、多段精确编排时间轴、SVG 路径变形、精细文字拆分入场 | **许可注意**：Webflow 收购后 GSAP 与全插件对商业及客户项目均免费（Standard "No Charge" License），但**非 MIT 开源**，禁止用于构建与 Webflow 竞争的无代码可视化动效编辑器。<br>`lenis` 仅用于展示/品牌页，**慎用于高密度后台、长表单或内嵌多滚动区工具** |
-| **轻量 2D Shaders / 流体光效** | 原生 WebGL2 Canvas、`ogl`、`twgl.js` | 品牌 Hero 实时噪点/渐变/流体片元着色器、交互式光场背景、轻量化视觉特效 | 仅需 2D Shader 时绝不为一张片元图引入完整 `three` 引擎；常规 Setup 表单与后台工具默认**不引入** |
-| **完整 3D 场景与 WebGL/WebGPU** | `three`（React 栈：`@react-three/fiber` + `@react-three/drei`） | 3D 产品展示、空间数据可视化、交互式硬件/模型预览、创意实验页 | 严禁在常规表单/管理台硬塞 3D 装饰；必须动态懒加载（`React.lazy` / dynamic import）防止拖垮首屏 LCP |
+| **Component system & accessibility primitives** | `shadcn/ui` (source lives in your repo; on Tailwind v4 it defaults to `@base-ui/react` and also supports `radix-ui` / `@radix-ui/react-*`)<br>`react-aria-components` | You need full keyboard navigation and ARIA semantics for Dialog, Select, Combobox, Popover, Tabs, Switch, Tooltip and similar; you need full control over Shadow-First or brand styling | Do not add a `shadcn/ui` layer on top of an existing AntD / MUI / Chakra project |
+| **Common companion widgets** | Icons: `lucide-react` / `@tabler/icons-react`<br>Toasts: `sonner`<br>Command palette: `cmdk`<br>Tables and virtual lists: `@tanstack/react-table`, `@tanstack/react-virtual` | A standard icon system, a toast queue with Undo, a `Cmd/Ctrl K` command bar, data tables with >100 rows or with sorting and filtering | For a light single page with only 3–5 icons, inline SVGs with the same stroke width instead of adding the whole library |
+| **UI state & layout motion** | `motion` (formerly `framer-motion`, import from `motion/react`)<br>Mobile drawers: `vaul` | React multi-step wizards (Setup / Onboarding) with direction-aware transitions, shared-element `layoutId`, smooth height changes for conditional branches, interruptible spring gestures and `AnimatePresence` exits | Use native CSS for simple hover/opacity changes; always wrap the app in `<MotionConfig reducedMotion="user">` |
+| **Complex timelines & scroll storytelling** | `gsap` (with `ScrollTrigger` / `Flip` / `SplitText` / `MorphSVG`)<br>Smooth scrolling: `lenis` | Marketing landing pages, scroll-driven storytelling, precisely sequenced multi-part timelines, SVG path morphing, fine-grained split-text entrances | **Licence note**: since the Webflow acquisition, GSAP and all its plugins are free for commercial and client projects (Standard "No Charge" License), but it is **not MIT open source**, and you may not use it to build a no-code visual animation builder that competes with Webflow.<br>Use `lenis` only on showcase and brand pages; **be careful with it in dense admin tools, long forms or tools with several nested scroll areas** |
+| **Light 2D shaders / fluid effects** | Native WebGL2 Canvas, `ogl`, `twgl.js` | Real-time noise, gradient or fluid fragment shaders for a brand hero, interactive light-field backgrounds, light visual effects | If you only need a 2D shader, do not pull in the full `three` engine for one fragment shader; by default, **do not add** these to ordinary Setup forms and admin tools |
+| **Full 3D scenes & WebGL/WebGPU** | `three` (React stack: `@react-three/fiber` + `@react-three/drei`) | 3D product showcases, spatial data visualisation, interactive hardware/model previews, creative experiment pages | Avoid 3D decoration in ordinary forms and admin consoles by default; lazy-load it (`React.lazy` / dynamic import) so it does not delay first-screen LCP |
 
 ---
 
-## 3. `shadcn/ui` + `motion` 组合的 Shadow-First 落地要点
+## 3. Shadow-First Notes for `shadcn/ui` + `motion`
 
-因为 `shadcn/ui` 组件源码直接落在仓库（如 `src/components/ui/`），非常适合与 `ux-craft` 深度结合：
+`shadcn/ui` puts component source directly in the repo (for example `src/components/ui/`), so it combines well with `ux-craft`:
 
-1. **用 Shadow-First 替换默认硬边框**：将生成组件里的 `border border-input` / `border bg-card` 升级为语义环影 + 多层自然影（例如 `shadow-control` / `shadow-card`），并在 `@media (forced-colors: active)` 保留 `forced-colors:border forced-colors:border-[ButtonText]` 保边。
-2. **无障碍原语 + 共享布局动效解耦**：由 Radix / Base UI 管理 `role`、`aria-selected`、键盘方向键与焦点陷阱，由 `motion` 渲染视觉滑块（`layoutId`）和步骤内容进退场（`AnimatePresence`），避免手写状态机破坏无障碍语义。
-3. **全局减动效守卫**：React 根部统一包裹 `<MotionConfig reducedMotion="user">`，确保用户开启系统减动效时所有弹簧与位移自动安全降级。
+1. **Replace default hard borders with Shadow-First (default for new builds)**: Change `border border-input` / `border bg-card` in generated components to semantic ring shadows + multi-layer natural shadows (for example `shadow-control` / `shadow-card`). Keep `forced-colors:border forced-colors:border-[ButtonText]` so a border remains under `@media (forced-colors: active)`.
+2. **Separate accessibility primitives from shared-layout motion**: Radix / Base UI handle `role`, `aria-selected`, arrow keys and focus traps. `motion` renders the visual indicator (`layoutId`) and the enter/exit of step content (`AnimatePresence`). This avoids hand-written state machines that break accessibility semantics.
+3. **Global reduced-motion guard**: Wrap the React root in `<MotionConfig reducedMotion="user">`, so all springs and movement degrade safely when the user turns on reduced motion in the system.
 
 ---
 
-## 4. Shaders / WebGL / GSAP 强制性能与无障碍护栏
+## 4. Required Performance and Accessibility Guardrails for Shaders / WebGL / GSAP
 
-只要页面引入了 WebGL、Fragment Shader、Three.js 或 GSAP 持续动效，必须同时落齐以下 5 条红线：
+Whenever a page uses WebGL, a fragment shader, Three.js or continuous GSAP animation, apply all 5 rules below:
 
-1. **DPR 封顶**：`const dpr = Math.min(window.devicePixelRatio || 1, 2);`（防止 3× 视网膜屏像素数暴涨 9 倍卡顿掉帧）。
-2. **双路暂停防空转**：
-   - `IntersectionObserver`：画布滚出视口立即暂停渲染循环，进入视口再恢复；
-   - `document.addEventListener("visibilitychange", ...)`：切后台立即停帧，恢复可见再继续；
-   - 组件卸载时必须完整释放（`gl.getExtension("WEBGL_lose_context")` / `renderer.dispose()` / `gsap.context().revert()`）。
-3. **减动效降级（`prefers-reduced-motion: reduce`）**：
-   - Shader / 3D 场景：只渲染 1 帧静止画面或切换为静态低成本底色，停止持续时间推进（`uTime` 冻结）；
-   - GSAP：通过 `gsap.matchMedia()` 注册 `(prefers-reduced-motion: no-preference)`，在减动效模式下跳过滚动视差与复杂入场位移，直接呈终态。
-4. **失败与不支持兜底**：监听 `webglcontextlost` 并在创建 WebGL 上下文失败时静默回退到静态 CSS 背景或占位图，绝不白屏或抛未捕获异常。
-5. **不抢正文可读性与首屏 LCP**：Shader/WebGL 画布加 `aria-hidden="true"` 与 `pointer-events: none`（非交互背景时），保证上方文字满足 WCAG 2.2 AA `>= 4.5:1` 对比度，且重型 3D 资源通过懒加载延迟到首屏关键内容之后。
+1. **Cap DPR**: `const dpr = Math.min(window.devicePixelRatio || 1, 2);` (this stops a 3× retina screen from rendering 9× the pixels and dropping frames).
+2. **Pause on two signals so nothing runs idle**:
+   - `IntersectionObserver`: pause the render loop as soon as the canvas leaves the viewport, and resume when it enters again;
+   - `document.addEventListener("visibilitychange", ...)`: stop frames as soon as the tab goes to the background, and continue when it is visible again;
+   - On component unmount, release everything (`gl.getExtension("WEBGL_lose_context")` / `renderer.dispose()` / `gsap.context().revert()`).
+3. **Reduced-motion fallback (`prefers-reduced-motion: reduce`)**:
+   - Shader / 3D scenes: render one still frame or switch to a static low-cost background, and stop advancing time (freeze `uTime`);
+   - GSAP: register `(prefers-reduced-motion: no-preference)` through `gsap.matchMedia()`. In reduced-motion mode, skip scroll parallax and complex entrance movement and show the end state directly.
+4. **Failure and no-support fallback**: Listen for `webglcontextlost`. When creating a WebGL context fails, fall back quietly to a static CSS background or a placeholder image. Never show a blank screen or throw an uncaught exception.
+5. **Protect body readability and first-screen LCP**: Give the Shader/WebGL canvas `aria-hidden="true"` and `pointer-events: none` (when it is a non-interactive background). Make sure the text above it meets the WCAG 2.2 AA `>= 4.5:1` contrast ratio. Lazy-load heavy 3D assets until after the critical first-screen content.

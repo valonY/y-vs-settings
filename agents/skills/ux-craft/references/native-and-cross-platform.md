@@ -1,31 +1,33 @@
 # Cross-Platform Native Stack Mapping & Semantic Haptics
 
-当界面从 Web / PWA 走向原生 App，或直接以原生栈开发时，按本手册做 **1:1 能力映射**，确保材质分层、同心圆角、可打断弹簧、触觉反馈与无障碍降级在各端保持同等水准（吸收并精修自 `app-craft-pro` + Apple iOS 26 HIG + Material 3 Expressive）。
+When a UI moves from Web / PWA to a native app, or is built natively from the start, use this reference as a **1:1 capability mapping**. It keeps material layers, concentric radii, interruptible springs, haptics and accessibility fallbacks at the same level on every platform (adapted from `app-craft-pro` + Apple iOS 26 HIG + Material 3 Expressive).
+
+These mappings are defaults for a new build. The user's request, the project's brand or its existing design system overrides them. The reduced-motion and reduced-transparency fallbacks always apply.
 
 ---
 
-## 1. 全链路能力 1:1 对照矩阵
+## 1. Full 1:1 Capability Matrix
 
-| UX Craft 规范 | Web / PWA / Capacitor | SwiftUI (iOS 26+) | React Native (Reanimated 3 + RNGH 2) | Flutter 3.x |
+| UX Craft rule | Web / PWA / Capacitor | SwiftUI (iOS 26+) | React Native (Reanimated 3 + RNGH 2) | Flutter 3.x |
 | :--- | :--- | :--- | :--- | :--- |
-| **安全区与视口** | `viewport-fit=cover` + `100dvh` + `env(safe-area-inset-*)` | 默认安全区；`.ignoresSafeArea()` 仅放背景层 | `react-native-safe-area-context` (`useSafeAreaInsets`) | `SafeArea` + `MediaQuery.paddingOf(context)` |
-| **分层玻璃（仅控件层）** | Z1 实底/静谧阅读卡 + Z2 微噪点毛玻璃 + Z3 表镜切割控件 | 内容层禁 `.glassEffect()`；仅顶层控件用 `.glassEffect()` + `GlassEffectContainer(spacing:)` | `expo-blur` (`BlurView`) 仅放浮层/底栏 + `1px` 内描边 | `BackdropFilter` + `ImageFilter.blur` 仅放浮层/导航，禁套长列表项 |
-| **滚动边缘柔焦** | 顶底柔和渐变遮罩（`pointer-events: none`） | `.scrollEdgeEffectStyle(.soft, for: .all)` | 顶底 `LinearGradient` 透明遮罩 | `ShaderMask` 边界渐隐 |
-| **悬浮底栏随滑收缩** | 监听滚动方向切换紧凑态 | `TabView { ... }.tabBarMinimizeBehavior(.onScrollDown)` | `useAnimatedScrollHandler` 驱动胶囊高度与透明 | `NotificationListener<UserScrollNotification>` + 弹簧容器 |
-| **同心圆角与超椭圆** | `R_inner = max(0, R_outer - p)` + `@supports (corner-shape: squircle)` | `.clipShape(.rect(corners: .concentric))` | 手算 `outer - padding` + `borderCurve: 'continuous'` | `ContinuousRectangleBorder` + `outer - padding` |
-| **双类可打断弹簧** | `SpringDriver`（`effectsSmooth` / `spatialSnappy` / `spatialDroplet`） | `.smooth` / `.snappy` / `.bouncy` (WWDC23) | `withSpring(val, { damping, stiffness, velocity })`（禁止机械 `Animated.timing` 做手势回弹） | `SpringSimulation(SpringDescription(...))` |
-| **惯性速度预测** | `projectVelocity(v, 0.998)` | `UIScrollView.DecelerationRate.normal` | `withDecay({ velocity, deceleration: 0.998 })` | `BouncingScrollPhysics` / `ClampingScrollSimulation` |
-| **多档位跟手抽屉** | 弹簧抽屉 + 底层微缩 `scale(0.95)` + 关闭钮/Esc | `.sheet` + `.presentationDetents([.medium, .large])` | `@gorhom/bottom-sheet` + `useAnimatedStyle` | `DraggableScrollableSheet` / `showModalBottomSheet` |
-| **左缘侧滑返回** | `0–34px` 左缘手势 + `-30%` 视差 | `NavigationStack` 原生交互式 Pop | `@react-navigation/native-stack` (`gestureEnabled: true`) | `CupertinoPageRoute` / `PopScope` 预测返回 |
-| **共享元素原位展开** | `0.20s` 零重影 `clip-path` / FLIP | `.navigationTransition(.zoom)` / `.matchedGeometryEffect` | Reanimated `sharedTransitionTag` | `Hero(tag: 'item-id')` |
-| **触觉反馈三分法** | `triggerHaptic(...)` 语义封装 | `.sensoryFeedback(.selection/.impact/.success, trigger:)` | `expo-haptics` (`selectionAsync` / `impactAsync` / `notificationAsync`) | `HapticFeedback.selectionClick()` / `lightImpact()` / `mediumImpact()` |
-| **减弱动态与降透** | `@media (prefers-reduced-motion)` + JS 短路 + `@media (prefers-reduced-transparency)` | `@Environment(\.accessibilityReduceMotion)` & `\.accessibilityReduceTransparency` | `AccessibilityInfo.isReduceMotionEnabled()` & `isReduceTransparencyEnabled()` | `MediaQuery.disableAnimationsOf(context)` & `highContrastOf(context)` |
+| **Safe area & viewport** | `viewport-fit=cover` + `100dvh` + `env(safe-area-inset-*)` | Safe area by default; `.ignoresSafeArea()` only on background layers | `react-native-safe-area-context` (`useSafeAreaInsets`) | `SafeArea` + `MediaQuery.paddingOf(context)` |
+| **Layered glass (controls layer only)** | Z1 solid / quiet reading card + Z2 micro-grain acrylic + Z3 clear-cut controls | Keep `.glassEffect()` off the content layer; use `.glassEffect()` + `GlassEffectContainer(spacing:)` only on top-layer controls | `expo-blur` (`BlurView`) only on overlays and bottom bars + `1px` inner stroke | `BackdropFilter` + `ImageFilter.blur` only on overlays and navigation; do not wrap long list items in it |
+| **Soft scroll edges** | Soft top/bottom gradient masks (`pointer-events: none`) | `.scrollEdgeEffectStyle(.soft, for: .all)` | Transparent top/bottom `LinearGradient` masks | `ShaderMask` edge fade |
+| **Floating bottom bar shrinks on scroll** | Listen to scroll direction and switch to a compact state | `TabView { ... }.tabBarMinimizeBehavior(.onScrollDown)` | `useAnimatedScrollHandler` drives capsule height and opacity | `NotificationListener<UserScrollNotification>` + spring container |
+| **Concentric radii & squircles** | `R_inner = max(0, R_outer - p)` + `@supports (corner-shape: squircle)` | `.clipShape(.rect(corners: .concentric))` | Compute `outer - padding` by hand + `borderCurve: 'continuous'` | `ContinuousRectangleBorder` + `outer - padding` |
+| **Two families of interruptible springs** | `SpringDriver` (`effectsSmooth` / `spatialSnappy` / `spatialDroplet`) | `.smooth` / `.snappy` / `.bouncy` (WWDC23) | `withSpring(val, { damping, stiffness, velocity })` (avoid mechanical `Animated.timing` for gesture snap-back) | `SpringSimulation(SpringDescription(...))` |
+| **Velocity projection** | `projectVelocity(v, 0.998)` | `UIScrollView.DecelerationRate.normal` | `withDecay({ velocity, deceleration: 0.998 })` | `BouncingScrollPhysics` / `ClampingScrollSimulation` |
+| **Multi-detent draggable sheet** | Spring sheet + underlying page scales to `scale(0.95)` + close button / Esc | `.sheet` + `.presentationDetents([.medium, .large])` | `@gorhom/bottom-sheet` + `useAnimatedStyle` | `DraggableScrollableSheet` / `showModalBottomSheet` |
+| **Left-edge swipe back** | `0–34px` left-edge gesture + `-30%` parallax | `NavigationStack` native interactive pop | `@react-navigation/native-stack` (`gestureEnabled: true`) | `CupertinoPageRoute` / `PopScope` predictive back |
+| **Shared element expands in place** | `0.20s` `clip-path` / FLIP with no ghosting | `.navigationTransition(.zoom)` / `.matchedGeometryEffect` | Reanimated `sharedTransitionTag` | `Hero(tag: 'item-id')` |
+| **Three haptic categories** | `triggerHaptic(...)` semantic wrapper | `.sensoryFeedback(.selection/.impact/.success, trigger:)` | `expo-haptics` (`selectionAsync` / `impactAsync` / `notificationAsync`) | `HapticFeedback.selectionClick()` / `lightImpact()` / `mediumImpact()` |
+| **Reduced motion & reduced transparency** | `@media (prefers-reduced-motion)` + JS short-circuit + `@media (prefers-reduced-transparency)` | `@Environment(\.accessibilityReduceMotion)` & `\.accessibilityReduceTransparency` | `AccessibilityInfo.isReduceMotionEnabled()` & `isReduceTransparencyEnabled()` | `MediaQuery.disableAnimationsOf(context)` & `highContrastOf(context)` |
 
 ---
 
-## 2. 三大原生栈精要片段
+## 2. Key Snippets for the Three Native Stacks
 
-### 2.1 SwiftUI（iOS 26+ 分层 Liquid Glass + 同心圆角 + 无障碍降级）
+### 2.1 SwiftUI (iOS 26+ layered Liquid Glass + concentric radii + accessibility fallbacks)
 
 ```swift
 struct TaskWorkspaceView: View {
@@ -38,13 +40,13 @@ struct TaskWorkspaceView: View {
     var body: some View {
         NavigationStack {
             List {
-                // Z1 内容层：绝不套 .glassEffect()，保持最高阅读对比度
+                // Z1 content layer: no .glassEffect(), keep the highest reading contrast
                 TaskRowView()
             }
             .navigationTitle("今天")
             .scrollEdgeEffectStyle(.soft, for: .all)
             .safeAreaInset(edge: .bottom) {
-                // Z3 仅悬浮控制层使用 Liquid Glass；系统开启 Reduce Transparency 时自动回退实底
+                // Z3: only the floating control layer uses Liquid Glass; falls back to a solid background when the system enables Reduce Transparency
                 GlassEffectContainer(spacing: 24) {
                     HStack(spacing: 12) {
                         Button("新建任务") {
@@ -69,7 +71,7 @@ struct TaskWorkspaceView: View {
 }
 ```
 
-### 2.2 React Native（Reanimated 3 + Gesture Handler 2 · 速度预测与可打断弹簧）
+### 2.2 React Native (Reanimated 3 + Gesture Handler 2 · velocity projection and interruptible springs)
 
 ```tsx
 import { Gesture } from "react-native-gesture-handler";
@@ -83,7 +85,7 @@ const dismissPan = Gesture.Pan()
     translateY.value = Math.max(0, event.translationY);
   })
   .onEnd((event) => {
-    // 按速度预测落点：轻快下甩直接收起，不死卡 50% 距离
+    // Project the landing point from velocity: a quick downward flick dismisses, with no fixed 50% distance threshold
     const projected = translateY.value + ((event.velocityY / 1000) * 0.99) / (1 - 0.99);
     if (event.velocityY > 520 || projected > 240) {
       runOnJS(Haptics.impactAsync)(Haptics.ImpactFeedbackStyle.Light);
@@ -94,7 +96,7 @@ const dismissPan = Gesture.Pan()
   });
 ```
 
-### 2.3 Flutter 3.x（弹性滚动物理 + 超椭圆同心圆角 + 共享元素）
+### 2.3 Flutter 3.x (bouncing scroll physics + squircle concentric radii + shared elements)
 
 ```dart
 CustomScrollView(
@@ -117,9 +119,9 @@ CustomScrollView(
 
 ---
 
-## 3. 触觉三分法语义封装（Web + 原生桥接 + `userActivation` 门控）
+## 3. Three-Category Semantic Haptic Wrapper (Web + Native Bridge + `userActivation` Gate)
 
-按 Apple HIG 将触觉分为三类语义：**Selection（微刻度切换）**、**Impact（物理碰撞/吸附）**、**Notification（任务成功/警告/错误）**。在 Web 端调用 `navigator.vibrate` 前必须检查 `navigator.userActivation?.hasBeenActive`，避免未交互触发浏览器控制台告警。
+Following Apple HIG, split haptics into three semantic types: **Selection (small detent changes)**, **Impact (physical collision or snap)** and **Notification (task success, warning or error)**. On the Web, check `navigator.userActivation?.hasBeenActive` before you call `navigator.vibrate`, so the browser does not log a console warning before the user has interacted.
 
 ```ts
 export type HapticKind =

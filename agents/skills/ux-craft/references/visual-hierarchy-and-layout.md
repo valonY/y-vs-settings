@@ -1,45 +1,47 @@
 # Visual Art Direction, Hierarchy, Spacing & Optical Alignment
 
-本手册把「合规不残废」升级为「真正的高级感（Craft）」，融合 `dammyjay93/interface-design`、`pbakaus/impeccable`（`craft-floor.md` / `operate.md` / `distill.md`）、Anthropic `frontend-design`、*Refactoring UI*、*Practical UI*、W3C DTCG v2025.10 与 `app-craft-clear` 肉眼微排版准则。
+This reference covers visual craft beyond basic compliance. It draws on `dammyjay93/interface-design`, `pbakaus/impeccable` (`craft-floor.md` / `operate.md` / `distill.md`), Anthropic `frontend-design`, *Refactoring UI*, *Practical UI*, W3C DTCG v2025.10, and the `app-craft-clear` visual micro-typography rules.
+
+The visual choices below are defaults for a new build that has no existing design system or brand. The user's request, the project's brand or its existing design system overrides them. Accessibility and security rules stated as must or never stay binding.
 
 ---
 
-## 1. 先立审美意图与表面模式（Intent First — 杜绝 AI 模板味）
+## 1. Set Aesthetic Intent and Surface Mode First (Intent First: No AI Template Look)
 
-合规清单只能保证界面不崩，决定“高级感”的是**有意识的克制与审美决定**。新建界面动笔前必须先明确 4 件事：
+A compliance checklist only keeps the UI from breaking. Deliberate restraint and aesthetic decisions decide its quality. Before you build a new UI, settle 4 things:
 
-1. **按表面而非产品选模式（`impeccable` Modes）**：
-   - **Operate（操作型：Setup 向导、控制台、设置页、工作台）**：以**清晰、克制、零摩擦**为最高追求——熟悉感是美德，工具本身退后让任务成为主角；配色默认克制（Restrained），单家族精密无衬线，无夸张营销动效。
-   - **Read（阅读型：文档、文章、知识库）**：行宽 60–75ch，舒适行高，安静的目录与版式呼吸感。
-   - **Persuade / Experience（说服/展示型：官网、作品集）**：允许更有张力的排版、视觉锚点与单次编排入场。
-2. **领域探索与显式拒绝 3 个 AI 默认套路（`interface-design`）**：
-   - **谁在用 + 做什么 + 什么质感**（用具体物理词而非空洞的“现代简洁”：如“精密仪器面板”“安静纸面笔记”“高密度终端”）；
-   - **显式列举并拒绝本类页面最常见的 3 个廉价默认项**：
-     - 拒绝 1：通用高饱和 `#0D6BCE`/`#2563EB` 蓝色铺满全屏（按钮、选中卡、眉标、焦点框全是蓝）→ 改用**单色精密墨阶（黑曜石/石墨主按钮 + 微温/微冷中性面）**，仅在极少数真实状态上使用克制语义色；
-     - 拒绝 2：**卡片套卡片（Nested Cards）**（白大卡里再塞带框白/灰子卡）→ **扁平化结构**，直接靠留白、表面浅色差与精密排布建立分组；
-     - 拒绝 3：**标题上方的彩色眉标（Eyebrow/Kicker）**（如 `步骤 1 / 4` 蓝字挂在 `h1` 上方）→ 直接删除，让主标题与顶部进度指示各自干净承担单一职责。
-3. **四项成稿自检（`interface-design` Craft Checks）**：
-   - **Swap Test**：把字体换成默认、布局换成普通卡片，气质会不会崩？没变化说明你默认套了模板；
-   - **Squint Test（眯眼检验）**：眯眼模糊整屏后，1 秒分清唯一主焦点（L1）、次级结构与唯一主动作按钮，且**没有任何刺眼边框线抢戏**；
-   - **Distill Test（删减检验）**：像 Chanel 说的“出门前拿掉一件饰品”——删掉所有不为任务服务的标签、徽章、空占位和嵌套框；
-   - **Voice Test（产品人话检验）**：把产品名和所有技术实现术语遮掉，读起来是不是真实成熟软件的文案？
+1. **Pick the mode by surface, not by product (`impeccable` Modes)**:
+   - **Operate (setup wizards, consoles, settings pages, workbenches)**: aim for clarity, restraint and low friction. Familiarity is a virtue; the tool steps back so the task leads. Defaults: a restrained palette, one precise sans-serif family, no showy marketing motion.
+   - **Read (docs, articles, knowledge bases)**: line length 60–75ch, comfortable line height, a quiet table of contents and generous layout spacing.
+   - **Persuade / Experience (marketing sites, portfolios)**: bolder type, visual anchors and a single choreographed entrance are acceptable.
+2. **Explore the domain and reject 3 AI defaults explicitly (`interface-design`)**:
+   - **Who uses it, for what task, with what feel.** Use concrete physical words, not empty ones such as "modern and clean": for example "precision instrument panel", "quiet paper notebook", "dense terminal".
+   - **List and reject the 3 most common generic defaults for this page type.** Common candidates:
+     - Reject 1: saturated `#0D6BCE`/`#2563EB` blue across the whole screen (buttons, selected cards, eyebrows and focus rings all blue). Default instead to a **monochrome ink scale (obsidian or graphite primary button, slightly warm or cool neutral surfaces)**, and use restrained semantic colour only on a few real states.
+     - Reject 2: **nested cards** (a white card holding bordered white or grey sub-cards). Avoid by default; **flatten the structure** and group with whitespace, small surface tint differences and precise layout.
+     - Reject 3: **coloured eyebrows/kickers above headings** (for example blue `Step 1 / 4` text above the `h1`). Avoid by default; let the main heading and the top progress indicator each do one job.
+3. **Four finished-draft self-checks (`interface-design` Craft Checks)**:
+   - **Swap Test**: swap the font for a default and the layout for plain cards. If the character does not change, you used a template by default.
+   - **Squint Test**: blur the screen by squinting. Within 1 second you should see the one main focus (L1), the secondary structure and the one primary action button, and **no harsh border lines competing for attention**.
+   - **Distill Test**: as Chanel said, take off one accessory before you leave. Remove every label, badge, empty placeholder and nested frame that does not serve the task.
+   - **Voice Test**: hide the product name and every technical implementation term. Does the copy still read like real, mature software?
 
 ---
 
-## 2. 四档字阶与“字重 + 明度胜过无脑放大”
+## 2. Four Type Tiers: Weight + Ink Value Before Larger Size
 
-在 Operate 型产品界面中，**Apple / Linear 的核心手法是用字重 + 明度拉开层级，而不是把字号拉得夸张**：同一 `14px` 尺寸下，`600 / --ink-1`（主值）、`500 / --ink-2`（标签）、`400 / --ink-3`（说明）就能干净切出三层。
+In Operate product UI, **Apple and Linear separate tiers with weight and ink value, not with oversized type**. At one `14px` size, `600 / --ink-1` (main value), `500 / --ink-2` (label) and `400 / --ink-3` (description) already give three clean tiers.
 
-| 档位 | 角色 | 推荐字号（Operate 紧凑比例 1.15–1.25） | 字重 / 行高 / 字距 | 硬纪律 |
+| Tier | Role | Suggested size (Operate compact scale 1.15–1.25) | Weight / line height / tracking | Defaults |
 | :--- | :--- | :--- | :--- | :--- |
-| **L1 唯一主角** | 页面唯一核心标题或大指标 | 标题 `22–28px`；大数字 `36–52px` | 标题 `600`、行高 `1.2`、字距 `-0.025em`；大数字反用 `300–400` 轻字重 + `-0.04em` | 一屏仅 1 个 L1 主角；中文大标题统一单一字重，禁拼半粗半细；加 `text-wrap: balance` |
-| **L2 区块标题** | 表单分组、面板标头 | `14–16px` | `600`，行高 `1.3`，字距 `-0.01em` | 标题上方留白大于下方留白（归属感清晰） |
-| **L3 正文与控件** | 表单输入、选项标题、列表项 | `13.5–15px`（移动端输入框 `>= 16px`） | `400–500`，行高 `1.45–1.55` | 小字忌 `< 400` 细字重；**Tab/分段控件激活与未激活保持同一字重**（靠颜色区分，防点击时文字宽度抖动） |
-| **L4 辅助元信息** | 提示、单位、辅助说明 | `12–12.5px` | `400`，低对比中性灰（仍须 `>= 4.5:1`） | 绝不抢 L1/L2 风头；正文行宽 `45–75ch`，加 `text-wrap: pretty` 消孤字 |
+| **L1 Sole lead** | The page's one core heading or big metric | Heading `22–28px`; big numeral `36–52px` | Heading `600`, line height `1.2`, tracking `-0.025em`; big numerals drop to a light `300–400` weight + `-0.04em` | Prefer one L1 per screen; keep large CJK headings in one weight, avoid mixing semi-bold and light; add `text-wrap: balance` |
+| **L2 Section heading** | Form groups, panel headers | `14–16px` | `600`, line height `1.3`, tracking `-0.01em` | More space above the heading than below it (clear ownership) |
+| **L3 Body and controls** | Form inputs, option titles, list items | `13.5–15px` (mobile inputs `>= 16px`) | `400–500`, line height `1.45–1.55` | Avoid weights below `400` at small sizes; **keep the same weight for active and inactive tab/segment labels** (shift colour only, so text width does not jump on click) |
+| **L4 Supporting meta** | Hints, units, helper text | `12–12.5px` | `400`, low-contrast neutral grey (must still meet `>= 4.5:1`) | Should not compete with L1/L2; body line length `45–75ch`, add `text-wrap: pretty` to avoid orphans |
 
 ---
 
-## 3. 严格 4/8px 空间节奏、非均匀呼吸与零死洞
+## 3. 4/8px Spacing Rhythm, Uneven Breathing & No Dead Gaps
 
 ```css
 :root {
@@ -55,43 +57,43 @@
 }
 ```
 
-- **非均匀呼吸（Breathe Unevenly）**：紧密关联项收紧（标签 ↔ 输入框 `6–8px`），独立区块拉大（表单项之间 `20–24px`，区块之间 `32–40px`），至少保持 **2:1–3:1** 亲密性比例。绝不把页面所有间隙都设成一样的 `16px`。
-- **禁止“防 CLS 空白死洞”**：不要在没有错误时给每个表单项硬塞空白 `min-h-6` / `min-h-8` 占位行把表单撕裂得松垮！正确做法：正常态在同一单行位显示简洁的 1 行字段说明（或使用零跳跃平滑展开），校验触发时**就地平滑替换为报错/状态提示**——既零布局跳动（CLS=0），又保持紧凑均匀的视觉节奏。
-- **严禁嵌套卡片（No Nested Cards）**：一个区域已用主表面承托后，内部子区块用**间距、微弱浅底色区（如 `--surface-well`）或极克制空间分组**即可，绝不给子区域再套完整阴影卡片或描边框。
-- **数学同心圆角（Concentric Radii）**：**`R_inner = max(0, R_outer - Padding)`**（例如滑轨 `12px`、内边距 `4px` → 滑块 `8px`；外卡 `20px`、内距 `8px` → 内块 `12px`）。支持超椭圆的浏览器可渐进增强 `@supports (corner-shape: squircle)`。
+- **Breathe unevenly**: tighten related items (label to input `6–8px`) and open up independent blocks (between form fields `20–24px`, between sections `32–40px`). Keep a proximity ratio of at least **2:1–3:1**. Avoid setting every gap on the page to the same `16px`.
+- **Avoid blank anti-CLS holes by default**: do not pad every form field with an empty `min-h-6` / `min-h-8` row when there is no error; it makes the form loose and torn. Instead, show a short 1-line field hint in the same single-line slot (or expand smoothly with no jump), and **replace it in place with the error or status message** when validation fires. This keeps layout shift at zero (CLS=0) and the rhythm compact and even.
+- **Avoid nested cards by default**: once a region sits on a main surface, group its sub-blocks with **spacing, a faint tinted area (such as `--surface-well`) or restrained spatial grouping**. Do not wrap a sub-region in another full shadowed card or bordered frame.
+- **Concentric radii**: **`R_inner = max(0, R_outer - Padding)`** (for example a `12px` track with `4px` padding gives an `8px` thumb; a `20px` outer card with `8px` padding gives a `12px` inner block). In browsers that support superellipses, enhance progressively with `@supports (corner-shape: squircle)`.
 
 ---
 
-## 4. 单轴左齐与 6 项肉眼级视觉对齐（Optical Alignment）
+## 4. Single-Axis Left Alignment and 6 Optical Alignment Fixes
 
-1. **列表单轴左齐 + 分割线跳过前置图标**：左侧图标/复选框固定占位槽宽 + `gap`，整列文字左缘钉死同一垂线；状态圆点放标题尾端；若必须用极淡分割线，从文字轴起笔跳过左侧图标。
-2. **大数字负左距补偿（`-2px`）**：`36px+` 大数字左侧自带 side-bearing，加 `margin-left: -2px` 与上方文字左缘肉眼齐平。
-3. **播放小三角重心右移（`+1px`）**：`transform: translateX(1px)` 补偿三角形视觉左偏。
-4. **按钮微平衡**：中文字体在按钮内略显下坠时 `padding-bottom` 比 `padding-top` 多 `1px`；左侧带图标时左边距比右边距略窄 `2–4px`。
-5. **数字与单位基线对齐**：`display: inline-flex; align-items: baseline; gap: 6px;`。
-6. **动态数字等宽锁死**：全局对计数、配额、计时、价格应用 `font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;`。
-7. **浏览器原生表面统一主题化（`impeccable`）**：同步定制 `::selection`、`caret-color`、`text-underline-offset` 与 `color-scheme`，不把廉价默认蓝选中底色裸露在精致界面上。
-
----
-
-## 5. 色彩克制与“从整齐跃升到惊艳”的四项抓手
-
-不要矫枉过正把界面做成毫无生气的灰黑表格！Clerk、Mintlify、Stripe、Apple 与 Linear 在纯净无背景画布上依然令人惊艳，靠的是以下 4 个精准设计动作：
-
-1. **顶光材质物理（Micro-Light Craft）**：主按钮、浮起卡与滑块不是死平单色，须带**自上而下 4%–6% 极轻柔光渐变** + **顶部 `inset 0 1px 0` 镜面捕光** + **同色相漫射影**，产生实物级的精密硬件触感。
-2. **双主题色相偏移的宝石级主点缀色（Theme-Shifted Signature Accent）**：60% 清透中性底 + 30% 明度阶梯表面 + <= 10% **高质感单一主色**（如 Mintlify 浅色深松绿 `#0B7A56` ↔ 深色荧光薄荷 `#1FC48F`，或 Clerk 浅色深靛紫 ↔ 深色薰衣草），集中花在主 CTA、活体状态呼吸点、进度光束与代码语法高亮上——既克制又有灵魂。
-3. **活体产物预览（Living Artifact > 死灰 `<pre>`）**：右侧预览区/摘要区绝不堆一块单色灰底纯文本！把输入实时渲染成有生命力的产物——动态首字母徽标（随输入即时生成）、呼吸状态灯、精准数字指标与**真实双主题语法高亮代码卡片**（安全 JSX/DOM span 分色，零 `innerHTML`），让每一次键入都产生令人愉悦的实时反馈（`impeccable/delight.md`）。
-4. **深色模式明度底线（禁止死黑融毁）**：深色画布绝不跌破 `#15171E` 级别的通透石墨灰，卡片与浮起控件必须逐级提亮（`+5%–8%` 明度差）并带顶光捕光，避免光晕（halation）与卡片融进黑洞。
-
-- **彩底禁配灰字**：彩色表面上用同色系更深/更浅阶或半透白，绝不配发脏的中性灰。
-- **法定合规底线（WCAG 2.2 AA）**：正文及占位提示 `>= 4.5:1`（SC 1.4.3）；大字与控件边界/焦点环 `>= 3:1`（SC 1.4.11）；深色与细字重辅以 APCA Lc 肉眼复核；绝不单靠颜色传递状态。
+1. **Single-axis left alignment, dividers skip leading icons**: give leading icons/checkboxes a fixed slot width + `gap`, so the left edge of every text line sits on one vertical line. Put status dots at the end of the title. If you need a very faint divider, start it at the text axis and skip the leading icon.
+2. **Negative left offset for big numerals (`-2px`)**: numerals at `36px+` carry their own left side-bearing. Add `margin-left: -2px` so they align by eye with the text above.
+3. **Shift the play triangle right (`+1px`)**: `transform: translateX(1px)` compensates for the triangle's visual left lean.
+4. **Button micro-balance**: when CJK text looks like it sinks inside a button, make `padding-bottom` `1px` larger than `padding-top`. With a leading icon, make the left padding `2–4px` narrower than the right.
+5. **Numeral and unit baseline alignment**: `display: inline-flex; align-items: baseline; gap: 6px;`.
+6. **Lock dynamic numerals to tabular width**: apply `font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;` to counts, quotas, timers and prices across the app.
+7. **Theme native browser surfaces (`impeccable`)**: customise `::selection`, `caret-color`, `text-underline-offset` and `color-scheme` together, so the browser's default blue selection does not show on a refined UI.
 
 ---
 
-## 6. 反 AI 味与真实产品人话红线
+## 5. Colour Restraint and Four Levers Beyond Tidy
 
-- **彻底禁止把内部规格/评审话术写进产品 UI**：严禁在标题、副标题、页脚提示、按钮里出现 `Shadow-First`、`无彩色渐变背景`、`提交前不预禁用`、`零 CLS`、`防抖校验`、`WCAG`、`IOR 1.52`、`Snell`、`Mica`、`3D 液态玻璃` 等开发自嗨词！每句话必须像真实上线产品对终端用户说的人话。
-- **拒绝套路铬件**：禁 `A · B · C` 无意义中点拼串、禁每个链接/按钮后都塞 `→`、禁标题上方彩色眉标、禁全大写装饰小标、禁虚构指标（`99.9%` / `100,000+` / `Lorem ipsum`）、禁把 Emoji 当 UI 图标（统一用同线宽线性 SVG / Lucide 图标）。
-- **动词明确、一致、主动语态**：主按钮直说动作（“创建工作区”“保存配置”，不说含糊“提交”）；错误提示直指问题与解法（“名称不能为空，请输入工作区名称”），不道歉、不吐原始错误码。
-- **完成态去删除线**：待办/步骤完成态用柔和降墨阶 + 完成图标/时间戳，保留 `line-through` 仅用于原价划价、diff 删除行等语义刚需。
-- **字体策略**：存量项目沿用既有字体；生产环境自托管 WOFF2（`font-display: swap`）；离线单文件原型采用开源思源黑体优先 + 系统 UI 干净回退（`"Noto Sans SC", "Source Han Sans SC", system-ui, -apple-system, sans-serif`）+ `-webkit-font-smoothing: antialiased`。
+Do not overcorrect into a lifeless grey-and-black table. Clerk, Mintlify, Stripe, Apple and Linear stay engaging on clean, backgroundless canvases through these 4 precise design moves:
+
+1. **Overhead light on materials (Micro-Light Craft)**: by default, primary buttons, raised cards and thumbs are not flat single colours. Give them a **soft top-down 4%–6% gradient** + a **top `inset 0 1px 0` specular catchlight** + a **same-hue diffused shadow**.
+2. **Theme-Shifted Signature Accent**: default to 60% clear neutral base + 30% surfaces stepped by lightness + <= 10% **one accent colour** (for example Mintlify's deep pine green `#0B7A56` in light ↔ bright mint `#1FC48F` in dark, or Clerk's deep indigo in light ↔ lavender in dark). Spend it on the primary CTA, live status dots, progress beams and code syntax highlighting.
+3. **Living Artifact > dead grey `<pre>`**: by default, avoid a single grey block of plain text in the right-hand preview or summary pane. Render the input live as a working artifact: a dynamic initials badge (generated as the user types), a pulsing status light, precise numeric metrics, and a **real two-theme syntax-highlighted code card** (colour with safe JSX/DOM spans; never `innerHTML`). Each keystroke then gives live, pleasant feedback (`impeccable/delight.md`).
+4. **Dark mode lightness floor (no crushed black)**: by default, keep the dark canvas at or above a clear graphite like `#15171E`. Step cards and raised controls up layer by layer (`+5%–8%` lightness) with a top catchlight, to avoid halation and cards sinking into black.
+
+- **Avoid grey text on coloured surfaces by default**: on a coloured surface, use a darker or lighter step of the same hue or translucent white, not a muddy neutral grey.
+- **Compliance floor (WCAG 2.2 AA)**: body and placeholder text `>= 4.5:1` (SC 1.4.3); large text and control boundaries/focus rings `>= 3:1` (SC 1.4.11); cross-check dark themes and thin weights with APCA Lc; never convey state by colour alone.
+
+---
+
+## 6. Anti-AI-Slop and Real Product Copy
+
+- **Never write internal spec or review jargon into product UI**: headings, subtitles, footer hints and buttons must not contain developer jargon such as `Shadow-First`, `无彩色渐变背景`, `提交前不预禁用`, `零 CLS`, `防抖校验`, `WCAG`, `IOR 1.52`, `Snell`, `Mica` or `3D 液态玻璃`. Every sentence must read like a real shipped product talking to its end users.
+- **Avoid template chrome by default**: meaningless `A · B · C` interpunct strings, a `→` after every link or button, coloured eyebrows above headings, decorative all-caps labels, and emoji as UI icons (use one consistent-stroke line SVG set or Lucide icons). Never ship fabricated metrics (`99.9%` / `100,000+` / `Lorem ipsum`) as real content.
+- **Clear, consistent, active-voice verbs**: the primary button names the action ("Create workspace", "Save settings", not a vague "Submit"). An error message names the problem and the fix ("Name is required. Enter a workspace name."); it does not apologise or show raw error codes.
+- **No strikethrough on completed items by default**: show completed todos or steps with a softer ink step + a done icon or timestamp. Keep `line-through` for semantic uses such as original prices and diff deletions.
+- **Font policy**: existing projects keep their existing fonts. Production self-hosts WOFF2 (`font-display: swap`). Offline single-file prototypes prefer open-source Source Han Sans / Noto Sans SC with a clean system UI fallback (`"Noto Sans SC", "Source Han Sans SC", system-ui, -apple-system, sans-serif`) + `-webkit-font-smoothing: antialiased`.

@@ -1,52 +1,54 @@
 # Surface Archetypes, True Shadow-First Contours & Material Fallbacks
 
-本手册定义「先定表面原型，再以 True Shadow-First（真漫射层次，零伪边框）建立空间深度与无障碍回退」的工程规范。核心吸收自 Josh W. Comeau（*Designing Beautiful Shadows in CSS*）、Tobias Ahlin（*Smoother & Sharper Shadows*）、*Refactoring UI*、Paul Bakaus（`impeccable` `craft-floor.md`）、`interface-design`、Apple HIG 与 Fluent 2。
+This reference covers how to pick a surface archetype first, then build depth with True Shadow-First (real diffused layers, no fake borders) and add accessibility fallbacks. Sources: Josh W. Comeau (*Designing Beautiful Shadows in CSS*), Tobias Ahlin (*Smoother & Sharper Shadows*), *Refactoring UI*, Paul Bakaus (`impeccable` `craft-floor.md`), `interface-design`, Apple HIG and Fluent 2.
+
+The colours, shadow recipes and lightness steps below are defaults for a new build that has no existing design system or brand. The user's request, the project's brand or its existing design system overrides them. The accessibility fallbacks, focus visibility rules and the Tailwind v4 cascade rules stay mandatory.
 
 ---
 
-## 1. 四种表面原型选型表（每次只选一种，绝不混搭）
+## 1. Four Surface Archetypes (Pick One per Build; Avoid Mixing)
 
-| 原型 | 适用场景 | 核心特征 | 严禁项 |
+| Archetype | Use when | Core traits | Avoid by default |
 | :--- | :--- | :--- | :--- |
-| **Archetype 0 · Existing DS** | 任何已有设计系统/UI 库的存量仓库 | 100% 沿用既有令牌、阴影与组件表面；只叠加 `ux-craft` 通用层级、动效、ARIA/`dataset` 与无障碍规则 | 严禁擅自引入毛玻璃、改色盘或推翻既有边框/阴影策略 |
-| **Archetype 1 · Clean Canvas / True Shadow-First（新建默认）** | **绝大多数 Web 应用、Setup 向导、SaaS 控制台、工具与文档** | **纯净无装饰中性画布**（极轻色温中性底，零彩色渐变光斑、零装饰壁纸）+ **表面明度微差** + **真多层漫射阴影（`blur > 0`）** + **内凹浅槽输入框**，全程零硬边框、零无谓 `backdrop-filter` 性能税 | **严禁把 `0 0 0 1px` / `1.5px` 零模糊扩散影伪装成 Shadow-First**；禁卡片套卡片套娃；禁无故满屏饱和蓝框 |
-| **Archetype 2 · Clear Optical Glass（按需可选）** | **仅当用户明确要求**液态玻璃 / iOS 26 / Win 11 质感，或个人桌面/移动伴侣工具主动选用清透玻璃风格时启用 | 严格 **Z0–Z3 四层材质分家** + 表镜无色切割控件（静透明、动追光）+ 完整降透实底回退 | **禁玻璃叠玻璃**、禁 `opacity >= 0.50` 多团浓彩极光汤、禁厚白塑料枕头倒角 |
-| **Archetype 3 · Platform Native** | SwiftUI / React Native / Flutter 原生应用 | 映射操作系统原生材质（iOS 26 `.glassEffect()` / Win 11 Mica & Acrylic / M3 Surface Tones） | 见 `native-and-cross-platform.md` |
+| **Archetype 0 · Existing DS** | Any existing repo with a design system or UI library | Keep 100% of the existing tokens, shadows and component surfaces. Add only the general `ux-craft` hierarchy, motion, ARIA/`dataset` and accessibility rules | Do not introduce glass, change the palette, or replace the existing border/shadow strategy unless asked |
+| **Archetype 1 · Clean Canvas / True Shadow-First (new-build default)** | **Most Web apps, Setup wizards, SaaS consoles, tools and docs** | **Clean, undecorated neutral canvas** (barely tinted neutral base, no coloured gradient blobs, no decorative wallpaper) + **small surface lightness steps** + **real multi-layer diffused shadows (`blur > 0`)** + **recessed input wells**. No hard borders and no needless `backdrop-filter` cost | **A `0 0 0 1px` / `1.5px` zero-blur spread shadow is a border, not Shadow-First**; cards nested in cards; saturated blue frames everywhere without reason |
+| **Archetype 2 · Clear Optical Glass (opt-in)** | **Only when the user explicitly asks** for liquid glass / iOS 26 / Win 11 materials, or when a personal desktop/mobile companion tool deliberately chooses a clear glass style | **Z0–Z3 four-layer material separation** + clear-cut colourless controls (transparent at rest, glow follows the pointer when active) + a complete reduced-transparency solid fallback | **Glass on glass**; several saturated aurora blobs at `opacity >= 0.50`; thick white plastic-pillow bevels |
+| **Archetype 3 · Platform Native** | SwiftUI / React Native / Flutter native apps | Map to the OS native materials (iOS 26 `.glassEffect()` / Win 11 Mica & Acrylic / M3 Surface Tones) | See `${CLAUDE_SKILL_DIR}/references/native-and-cross-platform.md` |
 
 ---
 
-## 2. True Shadow-First 铁律（真阴影层次，彻底杜绝伪边框）
+## 2. True Shadow-First Defaults (No Fake Borders)
 
-### 2.1 为什么 `0 0 0 1px` / `0 0 0 1.5px` 是伪 Shadow-First
-把 `border: 1px solid` 机械改写成 `box-shadow: 0 0 0 1px rgba(..., 0.13)` 或 `0 0 0 1.5px var(--accent)` 是**自欺欺人**：零模糊（`blur = 0`）+ 正扩散（`spread > 0`）在人眼和渲染像素上就是一条死板硬边框。正如 `impeccable/craft-floor.md` 指出：**阴影必须带自然位移与柔和模糊（offset + soft blur）；零位移硬色环只是廉价描边。**
+### 2.1 Why `0 0 0 1px` / `0 0 0 1.5px` is fake Shadow-First
+Rewriting `border: 1px solid` as `box-shadow: 0 0 0 1px rgba(..., 0.13)` or `0 0 0 1.5px var(--accent)` changes nothing. Zero blur (`blur = 0`) plus positive spread (`spread > 0`) renders as a hard border, to the eye and in pixels. As `impeccable/craft-floor.md` puts it: **a shadow has offset and soft blur; a zero-offset hard ring is only a cheap outline.**
 
-### 2.2 真 Shadow-First 的四条物理构建法则（Josh Comeau + Tobias Ahlin + `interface-design`）
-1. **多层真实光影衰减（Umbra + Penumbra + Ambient）**：每一层投影都带 **`blur > 0`**（严禁纯零模糊实线框），用 **2–3 层递增位移与模糊** 模拟真实光影——第一层紧贴物体底部产生干净接触影（Contact Umbra），第二/三层宽幅低透明漫射（Ambient Penumbra）配合轻微负 `spread` 收紧边缘不显脏。
-2. **阴影同色温着色（Shadow Tinting）**：绝不用死板纯黑 `rgba(0,0,0,0.2)` 产生灰泥感；提取画布色相降低明度与饱和度（如暖石画布用 `hsl(30 8% 12% / α)` 或冷岩画布用 `hsl(220 18% 12% / α)`），让阴影与底面自然融合。
-3. **以表面明度差与凹槽代替线框**：
-   - **画布 → 主表面（抬升）**：极克制的浅暖/浅冷中性画布（如 `#F6F6F4`）托起纯净主表面（`#FFFFFF`），凭柔和多层影自然浮起，**不需要任何 1px 外框**；
-   - **主表面 → 输入框/滑轨（内凹）**：输入框与分段滑轨比所在卡片略深一阶（如 `#F1F1EE` 轻暖灰凹槽）+ 极轻内柔影（`inset 0 1px 2px`），一眼传达“此处可输入/可滑动”，**静止态零外描边**；
-   - **卡片内去套娃**：主表面内部靠**留白节奏 + 极浅表面色差**分区，绝不在卡片里再套一层带框白卡。
-4. **单主权聚焦态与错误态（零双环撞车）**：
-   - **单主权聚焦态与错误态（零双环撞车）**：
-     - **输入框聚焦（`:focus-within`）**：注意浏览器对 `<input type="text">` 即使鼠标点击也会触发 `:focus-visible`——若给组合输入框容器写 `:has(> input:focus-visible) { outline: 2px solid ... }`，每次鼠标点输入框都会出现生硬实线方框！正确做法：内层 `<input>` 在 `@layer components` 置 `outline: none`，外层 `[data-slot="input-group"]` 靠 `:focus-within` 平滑抬升为纯白亮面（`--surface-1`）+ 柔和三层漫射抬升影（`--shadow-well-focus`），仅在 `@media (prefers-contrast: more)` / `(forced-colors: active)` 下追加 `outline`；
-     - **校验报错态（`[data-invalid="true"]`）**：输入框平滑切为淡玫瑰底槽（`--surface-danger-well`）+ 柔和暖红漫射影 + 行内图标与恢复建议，**错误态覆盖常规聚焦影，绝不同时绘制红色错框 + 蓝色焦框**；
-     - **非输入框按钮/Tab 键盘焦点（`:focus-visible`）**：仅键盘导航可见清晰外部焦点环（`>= 2px`, `>= 3:1` 对比度，WCAG 2.2 SC 2.4.7 / 2.4.13），鼠标点击零丑陋黑/蓝方框；
-   - **深色模式明度底线与光泽抬升（严禁黑成一团！）**：
-     - 参照 Apple macOS（`#1C1C1E → #2C2C2E → #3A3A3C`）、Clerk（`#131316 → #212126 → #2F3037`）与 Material Design 3 深色明度阶梯：**深色画布严禁压到死黑 `#000000`–`#0D0E12`**（会导致文字光晕 halation、阴影完全融毁、所有卡片糊成纯黑死板）；
-     - 画布起步采用**通透石墨深灰（`#15171E`–`#181B23`）**，每一级抬升表面必须拉出肉眼清晰可辨的 **+5%–8% 明度阶梯**（画布 `#171920` → 主纸面 `#21242E` → 浮起滑块/选中卡 `#2C303D`，内凹输入槽 `#1A1D26` 且聚焦抬升至 `#262A36`），叠加**顶光柔泽（`linear-gradient(180deg, rgba(255,255,255,0.035), transparent)`）+ 顶部 `inset 0 1px 0 rgba(255,255,255,0.10)` 镜面微光 + 深漫射环境影**，呈现阳极氧化钛金属般的通透质感，绝非黑洞；
-   - **顶光物理质感（杜绝廉价哑光色块）**：高质感主按钮与浮起控件不只涂平色，须配合**极轻自上而下 4%–6% 微渐变**（模拟顶棚柔光打在微弧按键面）、**顶部 `inset 0 1px 0.5px rgba(255,255,255,0.22)` 捕光高光**、**底部微压暗**以及**同色相漫射投影**，让界面从“整齐”跃升为“精致且有实物触感”；
-   - **强制高对比度回退（唯一允许 `border` 的场景）**：`@media (forced-colors: active)` 与 `@media (prefers-contrast: more)` 下系统会剥离或弱化 `box-shadow`，必须在此媒体查询内补回 `1px solid CanvasText` / `ButtonText`。
+### 2.2 Four construction defaults for True Shadow-First (Josh Comeau + Tobias Ahlin + `interface-design`)
+1. **Multi-layer light falloff (Umbra + Penumbra + Ambient)**: Give every shadow layer **`blur > 0`** (avoid zero-blur solid rings). Use **2–3 layers with increasing offset and blur**. The first layer sits close under the object as a clean contact shadow (Contact Umbra). The second and third layers are wide, low-opacity diffusion (Ambient Penumbra) with a slight negative `spread` to keep edges clean.
+2. **Shadow tinting**: Avoid plain black `rgba(0,0,0,0.2)` by default; it looks muddy grey. Take the canvas hue and lower its lightness and saturation (for example `hsl(30 8% 12% / α)` on a warm stone canvas or `hsl(220 18% 12% / α)` on a cool slate canvas), so the shadow blends into the surface below.
+3. **Use surface lightness steps and wells instead of outlines**:
+   - **Canvas → primary surface (raised)**: A restrained light warm or cool neutral canvas (for example `#F6F6F4`) holds a clean primary surface (`#FFFFFF`). Soft multi-layer shadows lift it, **with no 1px outer border**;
+   - **Primary surface → inputs/tracks (recessed)**: Inputs and segmented tracks sit one step darker than their card (for example a `#F1F1EE` light warm grey well) with a faint inner shadow (`inset 0 1px 2px`). This signals "you can type or slide here". **No outer stroke at rest**;
+   - **No nesting inside cards**: Inside a primary surface, separate regions with **spacing rhythm and very light surface tint differences**. Avoid another bordered white card inside the card.
+4. **Single-owner focus and error states (no double rings)**:
+   - **Single-owner focus and error states (no double rings)**:
+     - **Input focus (`:focus-within`)**: Browsers match `:focus-visible` on `<input type="text">` even on mouse click. If the composite input wrapper uses `:has(> input:focus-visible) { outline: 2px solid ... }`, every mouse click on the input draws a hard solid box. Instead, set `outline: none` on the inner `<input>` in `@layer components`. The outer `[data-slot="input-group"]` uses `:focus-within` to lift to the white surface (`--surface-1`) with the soft three-layer lift shadow (`--shadow-well-focus`). Add `outline` only under `@media (prefers-contrast: more)` / `(forced-colors: active)`;
+     - **Validation error (`[data-invalid="true"]`)**: The input changes to a pale rose well (`--surface-danger-well`) + a soft warm red diffused shadow + an inline icon and a recovery hint. **The error state replaces the normal focus shadow. Never draw a red error frame and a blue focus frame at the same time**;
+     - **Keyboard focus on buttons and tabs (`:focus-visible`)**: Keyboard navigation must show a clear outer focus ring (`>= 2px`, `>= 3:1` contrast, WCAG 2.2 SC 2.4.7 / 2.4.13). Mouse clicks show no black or blue box;
+   - **Dark-mode lightness floor and sheen (avoid a flat black canvas)**:
+     - Reference the dark lightness steps of Apple macOS (`#1C1C1E → #2C2C2E → #3A3A3C`), Clerk (`#131316 → #212126 → #2F3037`) and Material Design 3. **By default, do not drop the dark canvas to pure black `#000000`–`#0D0E12`**: it causes text halation, shadows disappear, and all cards merge into one black area;
+     - By default, start the canvas at **graphite (`#15171E`–`#181B23`)** and step each raised surface up by a visible **+5%–8% lightness** (canvas `#171920` → primary sheet `#21242E` → raised thumb or selected card `#2C303D`; recessed input well `#1A1D26`, lifting to `#262A36` on focus). Add a **top sheen (`linear-gradient(180deg, rgba(255,255,255,0.035), transparent)`) + a top `inset 0 1px 0 rgba(255,255,255,0.10)` specular line + a deep diffused ambient shadow**;
+   - **Top-light finish (avoid flat matte blocks)**: By default, give primary buttons and raised controls more than a flat fill: **a faint top-to-bottom 4%–6% gradient** (soft overhead light on a slightly curved key), **a top `inset 0 1px 0.5px rgba(255,255,255,0.22)` catchlight**, **slight darkening at the bottom**, and **a same-hue diffused drop shadow**;
+   - **Forced high-contrast fallback (the one place this default adds `border` back)**: Under `@media (forced-colors: active)` and `@media (prefers-contrast: more)` the system strips or weakens `box-shadow`. You must add `1px solid CanvasText` / `ButtonText` back inside these media queries.
 
 ---
 
-## 3. Archetype 1 · Clean Canvas / True Shadow-First 基准令牌（默认推荐）
+## 3. Archetype 1 · Clean Canvas / True Shadow-First Baseline Tokens (Default)
 
-以下采用「冷瓷白 + 宝石松绿点缀（浅色）/ 通透石墨钛灰 + 荧光薄荷点缀（深色）」作为无背景高质感基准（借鉴 Clerk / Mintlify / Apple 顶光物理与深色明度阶梯；当品牌另有主色相时，按主题明度双轨映射替换 `--brand-*` 与 `--shadow-hsl`）：
+The default baseline below uses "cool porcelain white + jade green accent (light) / graphite grey + mint accent (dark)" on a background-free canvas. It draws on Clerk, Mintlify, Apple top lighting and dark-mode lightness steps. When the brand has its own primary hue, map it to both themes by replacing `--brand-*` and `--shadow-hsl`:
 
 ```css
 :root {
-  /* 清透冷瓷中性画布（零渐变背景、零沉闷土灰） */
+  /* Clear cool-porcelain neutral canvas (no gradient background, no dull earthy grey) */
   --bg-canvas: #F5F6F8;
   --surface-1: #FFFFFF;
   --surface-2: #EBEEF2;
@@ -55,10 +57,10 @@
   --surface-danger-well: #FEF2F2;
   --surface-popover: #1D212B;
 
-  /* 与画布同色相的冷岩阴影基色 */
+  /* Cool slate shadow base in the same hue as the canvas */
   --shadow-hsl: 222 24% 16%;
 
-  /* True Shadow-First 多层漫射影 + 顶部柔光捕光（零 0 0 0 1px 伪边框） */
+  /* True Shadow-First multi-layer diffused shadows + top catchlight (no 0 0 0 1px fake borders) */
   --shadow-sheet:
     inset 0 1px 0 rgba(255, 255, 255, 0.92),
     0 1px 2px hsl(var(--shadow-hsl) / 0.045),
@@ -83,7 +85,7 @@
     0 4px 8px rgba(11, 122, 86, 0.26),
     0 14px 30px -6px rgba(11, 122, 86, 0.44);
 
-  /* 内凹槽与聚焦抬升漫射影 */
+  /* Recessed wells and focus-lift diffused shadows */
   --shadow-well:
     inset 0 1.5px 3px hsl(var(--shadow-hsl) / 0.07),
     inset 0 0.5px 1px hsl(var(--shadow-hsl) / 0.05);
@@ -95,7 +97,7 @@
     inset 0 1px 2px rgba(185, 28, 28, 0.10),
     0 6px 22px -4px rgba(185, 28, 28, 0.24);
 
-  /* 分段滑轨与顶光浮起滑块 */
+  /* Segmented track and top-lit raised thumb */
   --shadow-track: inset 0 1.5px 3px hsl(var(--shadow-hsl) / 0.08);
   --shadow-thumb:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
@@ -127,7 +129,7 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  /* 通透石墨钛灰阶梯（绝非死黑 #0B0C0E！每级明度差清晰可辨） */
+  /* Graphite lightness steps (not pure black #0B0C0E; each step clearly distinct) */
   --bg-canvas: #171A21;
   --surface-1: #21252F;
   --surface-2: #2A2F3C;
@@ -137,7 +139,7 @@
   --surface-danger-well: #321D22;
   --surface-popover: #2E3444;
 
-  /* 顶部柔光 + 清晰深度阴影（不黑成死板） */
+  /* Top sheen + clear depth shadows (not flat black) */
   --shadow-sheet:
     inset 0 1px 0 rgba(255, 255, 255, 0.09),
     0 4px 12px rgba(7, 9, 14, 0.32),
@@ -197,27 +199,27 @@
 }
 ```
 
-### 3.1 Tailwind CSS v4 级联层与 `@utility` 防雷铁律
-1. **全局 reset 与默认 `:focus-visible` 必须包裹在 `@layer base { ... }` 内**：Tailwind v4 将工具类（`outline-none`、`focus-visible:*`）放在 `@layer utilities`；任何**未分层（unlayered）**样式会无条件碾压 `@layer utilities`，导致 `<input className="outline-none">` 彻底失效并产生红蓝双环/中间竖线穿帮。
-2. **需要配合 `data-[state=active]:*` / `hover:*` 变体的自定义阴影类必须使用 `@utility` 注册**（或直接用语义属性选择器 `[data-slot="tab-trigger"][data-state="active"]`），严禁把普通 CSS 类直接拼在 Tailwind 变体前缀后（Tailwind v4 会静默丢弃而不报错）。
+### 3.1 Tailwind CSS v4 cascade layers and `@utility` rules
+1. **Wrap global resets and the default `:focus-visible` in `@layer base { ... }`**: Tailwind v4 puts utilities (`outline-none`, `focus-visible:*`) in `@layer utilities`. Any **unlayered** style always beats `@layer utilities`, so `<input className="outline-none">` stops working and you get red-blue double rings or a visible seam line in the middle.
+2. **Custom shadow classes used with `data-[state=active]:*` / `hover:*` variants must be registered with `@utility`** (or styled through semantic attribute selectors such as `[data-slot="tab-trigger"][data-state="active"]`). Never put a plain CSS class after a Tailwind variant prefix: Tailwind v4 drops it silently with no error.
 
 ---
 
-## 4. Archetype 2 · Clear Optical Glass（仅按需启用，Z0–Z3 四层分家）
+## 4. Archetype 2 · Clear Optical Glass (Opt-in Only, Z0–Z3 Layer Separation)
 
-吸收自 `app-craft-clear` V5C + Apple HIG Liquid Glass + Fluent 2 Mica/Acrylic，**仅在用户明确需要清透液态玻璃风格时启用**（不作通用默认）：
+Adapted from `app-craft-clear` V5C + Apple HIG Liquid Glass + Fluent 2 Mica/Acrylic. **Use it only when the user explicitly wants a clear liquid-glass style** (it is not a general default):
 
-### 4.1 四层职责与硬边界
+### 4.1 Layer roles and limits
 
-| 层级 | 职责与面积占比 | 浅色基准 | 深色基准 | 硬禁忌 |
+| Layer | Role and area share | Light baseline | Dark baseline | Avoid by default |
 | :--- | :--- | :--- | :--- | :--- |
-| **Z0 自然天光底** | 极轻空气感底景（或 Win 11 Mica 窗口底，失焦回退纯色） | 浅天蓝(`0.22–0.32`) + 暖象牙(`0.18–0.26`) + 海玻璃青(`0.14–0.20`) 叠 `#E6ECF2` / `#F3F5F8` + `1.8%` 纸纹 | `#0A0E14` + 极淡冷蓝/翡翠暗光(`0.10–0.18`) | 禁 3+ 团 `>= 0.50` 浓彩极光；禁紫粉 `#7C3AED/#EC4899`；禁波纹丝带壁纸 |
-| **Z1 静谧阅读卡** | 承载 **80%+** 文字、列表、表单的主体 | `rgba(255,255,255,0.82)` + True Shadow-First 柔和双层影 | `rgba(24,30,39,0.78)` + 顶部微光 + 深漫射影 | **禁给阅读卡套液态玻璃**；禁宽幅厚白 `inset` 塑料枕头倒角 |
-| **Z1.5 主角透镜** | 全屏仅 **1–3 处** 核心视觉锚点 | 减浓 55%+ 极淡青蓝/翡翠内光（`0.14–0.24`）藏于卡内 | 深海微冷蓝/翡翠内光（`0.18–0.26`） | 全屏严格 `<= 3` 处 |
-| **Z2 标准毛玻璃（Acrylic）** | 桌面连续侧栏、右键菜单、瞬时轻关闭浮窗、半屏抽屉 | `blur(24–38px) saturate(145%)` + **2%–3% SVG `feTurbulence` 微噪点** | 深色半透 + 同等微噪点 + 固定深色 Smoke 遮罩 | 禁不加微噪点导致廉价光滑塑料膜感；禁在阅读正文大面积滥用 |
-| **Z3 表镜无色液态玻璃** | **仅限漂浮在顶层的可交互控件**：悬浮导航、分段滑块、主次按钮 | 静止近无色透明 `rgba(255,255,255,0.46)` + `mask-composite: exclude` `1px` 45° 锐利亮棱；悬停/按下按 `--mx/--my` 亮柔和追光 | `rgba(255,255,255,0.055)` + 同款 45° 锐利亮棱与克制追光 | **严禁玻璃叠玻璃**（同 Z 轴组透光层 `<= 1`）；禁上下两条厚白糖果高光 |
+| **Z0 natural skylight base** | Very light, airy backdrop (or a Win 11 Mica window base that falls back to a solid colour when the window loses focus) | Pale sky blue (`0.22–0.32`) + warm ivory (`0.18–0.26`) + sea-glass cyan (`0.14–0.20`) over `#E6ECF2` / `#F3F5F8` + `1.8%` paper grain | `#0A0E14` + very faint cool blue / emerald glow (`0.10–0.18`) | 3+ saturated aurora blobs at `>= 0.50`; purple-pink `#7C3AED/#EC4899`; wavy ribbon wallpapers |
+| **Z1 quiet reading card** | Holds **80%+** of the text, lists and forms | `rgba(255,255,255,0.82)` + soft True Shadow-First two-layer shadow | `rgba(24,30,39,0.78)` + top sheen + deep diffused shadow | **Liquid glass on reading cards**; wide, thick white `inset` plastic-pillow bevels |
+| **Z1.5 hero lens** | Only **1–3** core visual anchors per screen | Faint cyan-blue / emerald inner glow at 55%+ lower intensity (`0.14–0.24`), contained inside the card | Deep cool blue / emerald inner glow (`0.18–0.26`) | More than `3` per screen |
+| **Z2 standard acrylic** | Continuous desktop sidebars, context menus, light-dismiss transient popovers, half-height drawers | `blur(24–38px) saturate(145%)` + **2%–3% SVG `feTurbulence` micro-grain** | Translucent dark + the same micro-grain + a fixed dark Smoke scrim | Omitting the grain (cheap, smooth plastic-film look); large areas behind body text |
+| **Z3 clear liquid glass** | **Only interactive controls floating on the top layer**: floating navigation, segmented thumbs, primary and secondary buttons | Near-transparent at rest `rgba(255,255,255,0.46)` + `mask-composite: exclude` `1px` 45° sharp bright rim; on hover/press a soft glow follows `--mx/--my` | `rgba(255,255,255,0.055)` + the same 45° sharp rim and a restrained glow | **Glass on glass** (at most `1` translucent layer per Z group); two thick white candy highlights at top and bottom |
 
-### 4.2 表镜无色切割按钮 + 微噪点 CSS 配方
+### 4.2 Clear-cut glass button + micro-grain CSS recipe
 
 ```css
 :root {
@@ -295,11 +297,11 @@
 
 ---
 
-## 5. 深色模式、降透与高对比度强制回退（必须成对实现）
+## 5. Dark Mode, Reduced Transparency and Forced High-Contrast Fallbacks (Implement Together)
 
-1. **暗色无白框穿帮**：`[data-theme="dark"]` 下所有弹窗/抽屉/浮窗/输入框/菜单一律引用语义令牌（`--surface-1`/`--surface-well`/`--surface-popover`），并设置 `color-scheme: dark` 修正原生滚动条与表单控件。
-2. **双轨降低透明度回退**（仅在使用 `backdrop-filter` 时必须）：同时响应手动切换（`[data-reduce-transparency="true"]`）与系统级媒体查询（`@media (prefers-reduced-transparency: reduce)`），清除全部 `backdrop-filter` 并恢复高可读实底。
-3. **系统高对比度模式（`forced-colors: active`）**：Windows 高对比度会清空 `box-shadow`，必须在此处补回明确边框：
+1. **No white frames leaking into dark mode**: Under `[data-theme="dark"]`, every dialog, drawer, popover, input and menu references the semantic tokens (`--surface-1`/`--surface-well`/`--surface-popover`). Set `color-scheme: dark` so native scrollbars and form controls follow the theme.
+2. **Dual reduced-transparency fallback** (required whenever you use `backdrop-filter`): Respond to both the manual toggle (`[data-reduce-transparency="true"]`) and the system media query (`@media (prefers-reduced-transparency: reduce)`). Remove every `backdrop-filter` and restore a readable solid background.
+3. **System high-contrast mode (`forced-colors: active`)**: Windows high contrast clears `box-shadow`. You must add explicit borders back here:
 
 ```css
 @media (prefers-reduced-transparency: reduce) {

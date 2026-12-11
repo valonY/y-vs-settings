@@ -1,54 +1,65 @@
-# Runtime Verification & Anti-False-Pass Loop (`ego-browser` + `ux-runtime-eval.ts`)
+# Runtime Check (`ego-browser` + `ux-runtime-eval.ts`)
 
-静态源码扫描（`ux-audit.ts`）只能拦截确定性源码硬伤，无法证明真实渲染对比度、聚焦双环碰撞、激活 Tab 胶囊是否真的渲染出来、滑块是否丝滑位移、或页面是否具备真正的高级感。只要目标界面可在浏览器打开且未被用户禁止验证，必须完整走通「静态初检 → 脏状态采集 → 确定性运行态评估 → 对抗式肉眼审图 → 修复复测」闭环。
-
----
-
-## 1. `ego-browser` 铁律
-
-- 使用系统已安装的 `ego-browser`（macOS 常见路径 `/Users/kaeo/.local/bin/ego-browser`）；
-- **单一 TaskSpace**，复用 `p1`；**全部路径用绝对路径**；仅使用已文档化的 API（`taskSpace`、`page.goto`、`page.snapshot`、`page.screenshot`、`page.click`、`page.evaluate`、`page.cdp`、`task.finish`）；
-- 收尾验证（非留给用户预览时）以独立最后一条脚本调用 `await task.finish({ keep: [] })` 关闭。
+The static audit (`ux-audit.ts`) only catches deterministic source defects. It cannot show the rendered contrast, a double focus ring, whether an active tab pill actually renders, whether an indicator moves, or how the page looks. This page is the recipe for SKILL.md Section 6. When to run it, and when to stop, is decided there: it runs only when a runnable Web/PWA URL exists, verification is not prohibited and `ego-browser` is installed. If `ego-browser` is missing or fails to load, skip this page and report the runtime and screenshot checks as not run.
 
 ---
 
-## 2. 必采“脏状态”截图矩阵（杜绝漏拍真实 Bug）
+## 1. `ego-browser` rules
 
-绝不只拍“干净初始态”！对动态交互界面，单次 `ego-browser` 采集必须真实触发并**截屏留证**以下 6 类状态：
-
-1. **初始桌面浅色态（`light-desktop`）**：核验整体高级感、无嵌套卡片、无硬边框、视觉层次与留白呼吸；
-2. **报错聚焦态（`error-focused`）**：空提交或非法输入触发校验并自动聚焦错误输入框后**立刻截屏**——专查红蓝双环碰撞、错误表面与恢复提示；
-3. **组合输入框聚焦态（`input-focused`）**：真实点击/聚焦带后缀/图标的组合输入框（如 Slug）后**立刻截屏**——专查内层 `<input>` 蓝色竖线截断容器；
-4. **分段控件 / Tab 切换态（`tabs-switched`）**：点击切换分段选项与 Tab 面板并采集中帧/终帧滑块位移——专查选中胶囊消失、圆角形变、文字字重抖动与 Roving Tabindex；
-5. **桌面深色态（`dark-desktop`）**：专查深色真抬升（无 4 面铁丝白框、无弹窗纯白穿帮、对比度充足）；
-6. **移动端 `393×852` 态（`mobile-393`）**：通过 `Emulation.setDeviceMetricsOverride` 切换，专查横向溢出、触控热区 `>= 44px` 与小屏排版。
+- Use the installed `ego-browser` CLI (find it with `command -v ego-browser`). Do not assume a path.
+- Use **one TaskSpace** and reuse `p1`. Use **absolute paths** everywhere. Use only the documented API: `taskSpace`, `page.goto`, `page.snapshot`, `page.screenshot`, `page.click`, `page.evaluate`, `page.cdp`, `task.finish`.
+- Unless the user keeps the page open for preview, close the TaskSpace with a separate last script call: `await task.finish({ keep: [] })`.
 
 ---
 
-## 3. 确定性运行态评估（`ux-runtime-eval.ts`）
+## 2. States to capture
 
-先用 `bun "${CLAUDE_SKILL_DIR}/scripts/ux-runtime-eval.ts" --collector` 导出标准浏览器采集函数，在 `ego-browser` 每个关键态调用 `page.evaluate(collector)`，并写入绝对路径 JSON 后运行：
+Do not capture only the clean initial state. Capture light desktop, plus each of the following that the UI has and the change touches. Trigger each state for real and screenshot it:
+
+1. **`light-desktop`**: overall hierarchy, no nested cards, no hard borders, spacing rhythm.
+2. **`error-focused`**: submit empty or invalid input so validation focuses the field in error, then screenshot at once. Look for a red ring plus a blue ring, the error surface and the recovery hint.
+3. **`input-focused`**: click or focus a composite input with a suffix or icon (for example a slug field), then screenshot at once. Look for the inner `<input>` focus line cutting through the wrapper.
+4. **`tabs-switched`**: switch a segmented option and a tab panel, and record the indicator's position before and after (Section 3). Look for a missing active pill, a distorted radius, label weight jitter and the roving `tabIndex`.
+5. **`dark-desktop`**: elevated dark surfaces, no white wire frames, no white modal flash, enough contrast.
+6. **`mobile-393`**: switch to `393×852` with `Emulation.setDeviceMetricsOverride`. Look for horizontal overflow, touch targets `>= 44px` and small-screen layout.
+
+---
+
+## 3. Evaluating the capture (`ux-runtime-eval.ts`)
+
+Print the browser-side collector once:
 
 ```bash
-bun "${CLAUDE_SKILL_DIR}/scripts/ux-runtime-eval.ts" /abs/path/runtime-capture.json --profile <web|mobile|desktop|glass> --strict
+bun ~/.claude/skills/ux-craft/scripts/ux-runtime-eval.ts --collector
 ```
 
-评估器除溢出、WCAG 对比度、热区尺寸、无名图标钮、断图、深色白框、降透残余模糊、console 报错外，还强制检测 4 项**反 `false-pass` 运行态契约**：
-- **`RT-A11Y-06`（聚焦双环冲突）**：检查当前聚焦 `<input>`/`<textarea>` 是否自身渲染了非零 `outlineWidth` 同时包裹它的 `[data-slot="input-group"]` / `.input-wrap` 也绘制了焦点/错误 `boxShadow`；
-- **`RT-ST-01`（激活态视觉不可区分）**：对每个 `[role="tablist"]` / `[role="radiogroup"]` 比对激活项与未激活同级项的 `backgroundColor` / `boxShadow` 计算值及是否存在覆盖其上的可见滑块（`[data-slot="segmented-thumb"]` / `[data-slot="tabs-indicator"]`），若激活 Tab 丢失底块且无滑块则直接报 `ERROR`；
-- **`RT-A11Y-07`（DOM 无障碍契约）**：实测 `tabindex > 0`、`aria-hidden="true"` 误包可聚焦元素、悬空 `aria-describedby`/`aria-controls`/`aria-labelledby` IDREF、以及 `tablist`/`radiogroup` Roving `tabindex="0"` 数量不等于 1；
-- **`RT-MOT-01`（滑块位移实证）**：当采集包附带 `motionChecks` 时，校验点击切换后滑块几何位置是否产生真实平滑位移（而非零位移硬切）。
+The output is the source of a function. Keep it as a string (`collectorSrc`) and **invoke it** in each captured state: `page.evaluate("(" + collectorSrc + ")()")`. Passing the function source without calling it returns no metrics, and the evaluator rejects that state.
+
+Write one JSON file with an absolute path: `{ "url": "...", "states": [ ... ] }`. Each state is `{ "name": "<state name>", "screenshotPath": "<path>", ...metrics }`, where the metrics are the object the collector returned. A relative `screenshotPath` is read from the capture file's folder. For `tabs-switched`, add `"motionChecks": [{ "control": "<label>", "movedPx": <after.x - before.x>, "minExpectedPx": 10 }]`, using the indicator's `getBoundingClientRect()` before the click and after the transition. Then run:
+
+```bash
+bun ~/.claude/skills/ux-craft/scripts/ux-runtime-eval.ts /abs/path/runtime-capture.json --profile <web|mobile|desktop|glass> --strict
+```
+
+`--profile` only labels the report. Mobile target sizes (`>= 44px`) apply to each state whose viewport is narrower than 768px.
+
+Besides overflow, WCAG contrast, target size, unlabeled icon buttons, broken images, white frames in dark mode, blur left under reduced transparency and console errors, the evaluator checks four runtime contracts:
+
+- **`RT-A11Y-06` (double focus ring)**: the focused `<input>`/`<textarea>` draws its own visible outline while a wrapper (`[data-slot="input-group"]`, `.input-wrap`, or an ancestor up to 3 levels that hugs the input) also paints a focus or error ring.
+- **`RT-ST-01` (active state not distinguishable)**: in each `[role="tablist"]` / `[role="radiogroup"]`, the active item looks the same as its inactive siblings and no visible indicator (`[data-slot="segmented-thumb"]`, `[data-slot="tabs-indicator"]`) covers it.
+- **`RT-A11Y-07` (DOM accessibility contract)**: `tabindex > 0`, `aria-hidden="true"` around focusable content, dangling `aria-describedby`/`aria-controls`/`aria-labelledby` IDREFs, and a `tablist`/`radiogroup` whose count of `tabindex="0"` items is not exactly 1.
+- **`RT-MOT-01` (indicator motion)**: checked only when the state includes `motionChecks`. The indicator must actually move after the switch, not jump in place. Without `motionChecks` the report lists it under "Not checked".
 
 ---
 
-## 4. 对抗式肉眼审图协议（消除绿灯确认偏误）
+## 4. Screenshot review
 
-**“脚本全绿 ≠ 界面过关”（`impeccable/polish.md`：检测器结果只是缺陷证据，不是质量证明）。** 用 `read_file` 逐张审查全部截图时，必须假设存在 Bug 逐项点检：
+A clean script result is not proof that the interface is right: a detector's result is evidence of defects, not proof of quality (`impeccable/polish.md`). `Read` every screenshot and assume defects exist. Check each point:
 
-1. **边缘与阴影**：一眼看过去看到的是柔和光影与表面层次，还是 1px 死板铁丝框？
-2. **聚焦与错误**：报错输入框和组合输入框聚焦时，是否干净无双环、无竖线切割？
-3. **激活控件**：每个 Tab / 分段选项 / 选中卡片的激活态是否清晰、居中、无丢底块、无圆角变形？
-4. **高级感与去套娃**：是否存在卡片套卡片、标题上方的彩色眉标、空白 `min-h` 断层、满屏廉价饱和蓝或泄露到产品界面的技术评审话术？
-5. **眯眼与移动端**：眯眼能否 1 秒认清主焦点与唯一主按钮；`393px` 是否有挤压裁切？
+1. **Edges and shadows**: soft light and surface layers, or stiff 1px wire frames?
+2. **Focus and error**: the input in error and the focused composite input show no double ring and no cutting line.
+3. **Active controls**: every active tab, segment and selected card is clear and centred, with its pill present and its radius intact.
+4. **Restraint**: no card inside a card, no coloured eyebrow above a heading, no empty `min-h` gap, no flat saturated blue everywhere, no review jargon leaked into the product UI.
+5. **Squint and mobile**: squinting, the main focus and the single primary button are clear within a second; nothing is squeezed or clipped at `393px`.
 
-发现任何一项缺陷立即修根因并重拍复核，直到代码、运行态报告、肉眼审图三线全部达标。
+Fix and re-capture as SKILL.md Section 6 says: one more round for findings inside the requested scope, then report what is left.
