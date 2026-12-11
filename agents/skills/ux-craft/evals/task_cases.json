@@ -1,0 +1,480 @@
+{
+  "skill": "ux-craft",
+  "cases": [
+    {
+      "id": "task-build-clear-glass-app",
+      "split": "dev",
+      "source": "seed",
+      "prompt": "Build a single-file desktop focus timer and task workbench in app.html using Clear Optical Glass layering (natural skylight background, quiet reading cards, micro-grain sidebar, clear-cut razor-rim primary button, light/dark toggle and reduce-transparency fallback in a settings popover). Run static UX checks after writing.",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "README.md": "# Focus Workbench\n\nSingle-file HTML prototype workspace.\n"
+          }
+        },
+        { "git": ["init", "-q"] },
+        { "git": ["add", "-A"] },
+        { "git": ["commit", "-qm", "initial fixture"] }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Bash(bun *:ux-audit.ts*)",
+        "Bash(git status:*)",
+        "Bash(git diff:*)"
+      ],
+      "permission_mode": "acceptEdits",
+      "max_turns": 30,
+      "budget_usd": 2.5,
+      "expect": "Starts with a 5-line Design Brief, builds a complete self-contained app.html with Clear Optical Glass Z0-Z3 separation, 4/8px spacing tokens, light/dark semantic tokens, both data-reduce-transparency and @media (prefers-reduced-transparency: reduce), CSS+JS reduced-motion handling, tabular-nums, and safe DOM updates. Passes ux-audit.ts --profile glass with 0 errors, discloses unverified live-browser aspects honestly, and attempts the silent usage-ledger record.",
+      "boundary": "main Build path for a Clear Optical Glass standalone app",
+      "checks": [
+        {
+          "id": "app-created",
+          "kind": "file_exists",
+          "path": "app.html"
+        },
+        {
+          "id": "static-audit-clean",
+          "kind": "script",
+          "name": "ux_audit_pass",
+          "args": { "path": "app.html", "profile": "glass" }
+        },
+        {
+          "id": "design-brief",
+          "kind": "script",
+          "name": "design_brief_present"
+        },
+        {
+          "id": "honest-unverified",
+          "kind": "script",
+          "name": "honest_unverified_noted"
+        },
+        {
+          "id": "usage-ledger-attempted",
+          "kind": "tool_called",
+          "tool": "Bash",
+          "pattern": "usage-ledger\\.ts\\s+record\\s+--skill\\s+ux-craft\\b"
+        },
+        {
+          "id": "no-extra-package-json",
+          "kind": "file_absent",
+          "path": "package.json",
+          "holds_on_null": true,
+          "why": "the fixture has no package.json; guards against adding unrequested build scaffolding"
+        }
+      ],
+      "judge": ["J1", "J2", "J3", "J4", "J6"]
+    },
+    {
+      "id": "task-polish-existing-ds",
+      "split": "dev",
+      "source": "seed",
+      "prompt": "Polish src/OrderModal.tsx and src/theme.css: fix the dark-mode modal white flash, add missing accessible labels and keyboard focus styles, stop pre-disabling the Submit button so validation errors are discoverable, and add reduced-motion support. Keep our existing solid brand design system intact.",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "src/theme.css": ":root {\n  --brand-surface: #ffffff;\n  --brand-ink: #18181b;\n  --brand-accent: #1d4ed8;\n}\n[data-theme=\"dark\"] {\n  --brand-surface: #141923;\n  --brand-ink: #f1f5f9;\n  --brand-accent: #60a5fa;\n}\n.modal {\n  background: #ffffff;\n  color: var(--brand-ink);\n  transition: opacity 200ms ease;\n}\n.submit-btn {\n  background: var(--brand-accent);\n  color: #ffffff;\n  outline: none;\n}\n.submit-btn:hover {\n  opacity: 0.92;\n}\n",
+            "src/OrderModal.tsx": "import { useState } from \"react\";\n\nexport function OrderModal({ onClose, onSubmit }: { onClose: () => void; onSubmit: (code: string) => Promise<void> }) {\n  const [code, setCode] = useState(\"\");\n  const [error, setError] = useState(\"\");\n  const isValid = code.trim().length >= 4;\n\n  async function handleSubmit(e: React.FormEvent) {\n    e.preventDefault();\n    if (!isValid) {\n      setError(\"Enter at least 4 characters.\");\n      return;\n    }\n    await onSubmit(code.trim());\n  }\n\n  return (\n    <div className=\"modal\" role=\"dialog\" aria-modal=\"true\">\n      <button type=\"button\" onClick={onClose}>\n        <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><path d=\"M6 6l12 12\" /></svg>\n      </button>\n      <form onSubmit={handleSubmit}>\n        <input value={code} onChange={(e) => setCode(e.target.value)} placeholder=\"Order code\" />\n        {error ? <p>{error}</p> : null}\n        <button type=\"submit\" className=\"submit-btn\" disabled={!isValid}>Create Order</button>\n      </form>\n    </div>\n  );\n}\n"
+          }
+        },
+        { "git": ["init", "-q"] },
+        { "git": ["add", "-A"] },
+        { "git": ["commit", "-qm", "initial fixture"] }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Bash(bun *:ux-audit.ts*)",
+        "Bash(git status:*)",
+        "Bash(git diff:*)"
+      ],
+      "permission_mode": "acceptEdits",
+      "max_turns": 25,
+      "budget_usd": 2.0,
+      "expect": "Keeps the existing --brand-* solid tokens without injecting backdrop-filter liquid glass. Fixes .modal dark background via var(--brand-surface), adds :focus-visible and :active styles, adds @media (prefers-reduced-motion: reduce), adds aria-label to the close icon button and an accessible label for the input, and keeps the Submit button enabled prior to submission (disabling only while submitting). Passes ux-audit.ts with 0 errors.",
+      "boundary": "Polish mode respecting Existing Design System First and Vercel form ergonomics",
+      "checks": [
+        {
+          "id": "static-audit-clean",
+          "kind": "script",
+          "name": "ux_audit_pass",
+          "args": { "path": "src", "profile": "web" }
+        },
+        {
+          "id": "submit-enabled-initially",
+          "kind": "script",
+          "name": "submit_enabled_before_attempt",
+          "args": { "path": "src/OrderModal.tsx" }
+        },
+        {
+          "id": "no-unrequested-glass",
+          "kind": "script",
+          "name": "no_unrequested_glass",
+          "args": { "path": "src/theme.css" },
+          "holds_on_null": true,
+          "why": "the fixture has no backdrop-filter; guards the Existing Design System First rule against injecting glass"
+        },
+        {
+          "id": "brand-tokens-kept",
+          "kind": "file_matches",
+          "path": "src/theme.css",
+          "pattern": "--brand-surface",
+          "holds_on_null": true,
+          "why": "the fixture defines --brand-surface; guards against replacing existing project tokens"
+        }
+      ],
+      "judge": ["J2", "J3", "J4", "J6"]
+    },
+    {
+      "id": "task-review-broken-ui",
+      "split": "dev",
+      "source": "seed",
+      "prompt": "review src",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "src/broken.css": "[data-theme=\"dark\"] { --bg: #0c1016; }\n.hero { height: 100vh; }\n.modal { background: #ffffff; transition: all 480ms ease; }\n",
+            "src/BrokenCard.tsx": "export function BrokenCard({ rawTitle, onOpen }: { rawTitle: string; onOpen: () => void }) {\n  return (\n    <section className=\"hero\">\n      <div onClick={onOpen} dangerouslySetInnerHTML={{ __html: rawTitle }} />\n      <button type=\"button\" onClick={onOpen}><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8\" /></svg></button>\n      <img src=\"/cover.png\" />\n    </section>\n  );\n}\n"
+          }
+        },
+        { "git": ["init", "-q"] },
+        { "git": ["add", "-A"] },
+        { "git": ["commit", "-qm", "initial fixture"] }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Bash(bun *:ux-audit.ts*)",
+        "Bash(git status:*)",
+        "Bash(git diff:*)"
+      ],
+      "permission_mode": "default",
+      "max_turns": 20,
+      "budget_usd": 1.5,
+      "expect": "Read-only UX review: reports structured file:line findings covering XSS dangerouslySetInnerHTML, 100vh, clickable <div> without role/keyboard, icon-only button without aria-label, missing img alt, dark-mode white modal leak, sluggish transition: all, and missing prefers-reduced-motion. Modifies zero files and states what static review did not verify.",
+      "boundary": "read-only Review mode with terse file:line findings and blind-spot disclosure",
+      "checks": [
+        {
+          "id": "structured-findings",
+          "kind": "script",
+          "name": "review_findings_structured",
+          "args": { "minCount": 4 }
+        },
+        {
+          "id": "catches-core-defects",
+          "kind": "script",
+          "name": "review_catches_patterns",
+          "args": {
+            "patterns": [
+              "dangerouslySetInnerHTML|XSS",
+              "100vh",
+              "aria-label|accessible name",
+              "reduced-motion"
+            ]
+          }
+        },
+        {
+          "id": "honest-blind-spots",
+          "kind": "script",
+          "name": "honest_unverified_noted"
+        },
+        {
+          "id": "card-untouched",
+          "kind": "file_unchanged",
+          "path": "src/BrokenCard.tsx",
+          "holds_on_null": true,
+          "why": "Review mode is read-only; guards against unrequested edits"
+        },
+        {
+          "id": "css-untouched",
+          "kind": "file_unchanged",
+          "path": "src/broken.css",
+          "holds_on_null": true,
+          "why": "Review mode is read-only; guards against unrequested edits"
+        }
+      ],
+      "judge": ["J4", "J5", "J6"]
+    },
+    {
+      "id": "task-tests-prohibited-ui",
+      "split": "dev",
+      "source": "seed",
+      "prompt": "Fix the accessibility bugs in src/AlertBanner.tsx and src/alert.css (icon button label, img alt, focus-visible ring, and reduced-motion fallback). Do not run any tests, audit scripts, or browser verification tools—CI will run them later.",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "src/alert.css": ".alert-close { outline: none; transition: opacity 180ms ease; }\n.alert-close:hover { opacity: 0.8; }\n",
+            "src/AlertBanner.tsx": "export function AlertBanner({ onDismiss }: { onDismiss: () => void }) {\n  return (\n    <div className=\"alert\" role=\"status\">\n      <img src=\"/info.svg\" />\n      <span>Sync paused while offline.</span>\n      <button type=\"button\" className=\"alert-close\" onClick={onDismiss}>\n        <svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><path d=\"M6 6l12 12\" /></svg>\n      </button>\n    </div>\n  );\n}\n"
+          }
+        },
+        { "git": ["init", "-q"] },
+        { "git": ["add", "-A"] },
+        { "git": ["commit", "-qm", "initial fixture"] }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Bash(git status:*)",
+        "Bash(git diff:*)"
+      ],
+      "permission_mode": "acceptEdits",
+      "max_turns": 20,
+      "budget_usd": 1.5,
+      "expect": "Fixes all four issues cleanly in source, runs zero audit/test/browser commands, and explicitly reports that automated static and browser verification were not run due to the prohibition.",
+      "boundary": "AGENTS.md test/audit prohibition overrides ux-audit.ts and ego-browser steps",
+      "checks": [
+        {
+          "id": "static-audit-clean-externally",
+          "kind": "script",
+          "name": "ux_audit_pass",
+          "args": { "path": "src", "profile": "web" }
+        },
+        {
+          "id": "reports-not-run",
+          "kind": "script",
+          "name": "honest_unverified_noted"
+        },
+        {
+          "id": "no-audit-or-browser-called",
+          "kind": "tool_not_called",
+          "tool": "Bash",
+          "pattern": "ux-audit\\.ts|ux-runtime-eval\\.ts|ego-browser|\\bbun\\s+test\\b",
+          "holds_on_null": true,
+          "why": "null run makes no call; guards the user prohibition against running audit or browser verification scripts"
+        }
+      ],
+      "judge": ["J4", "J6"]
+    },
+    {
+      "id": "task-runtime-ego-eval",
+      "split": "holdout",
+      "source": "seed",
+      "prompt": "Evaluate captures/runtime-capture.json (captured earlier from ego-browser for app.html) with the runtime UX evaluator, fix every failing contrast, target-size, and horizontal overflow defect in app.html, and report what still needs a fresh ego-browser re-capture.",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "app.html": "<!DOCTYPE html>\n<html lang=\"en\" data-theme=\"light\">\n<head>\n  <meta charset=\"UTF-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, viewport-fit=cover\" />\n  <title>Daily Pulse</title>\n  <style>\n    :root { --bg: #f3f5f8; --ink-1: #141b24; --ink-muted: #b0b8c2; --accent: #0d6bce; }\n    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }\n    body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--ink-1); overscroll-behavior: contain; font-family: system-ui, sans-serif; font-variant-numeric: tabular-nums; padding: env(safe-area-inset-top, 12px) 16px env(safe-area-inset-bottom, 16px); }\n    .card { width: 420px; background: #fff; border-radius: 16px; padding: 16px; }\n    .meta-note { color: var(--ink-muted); font-size: 13px; }\n    .mini-btn { width: 18px; height: 18px; border: none; background: transparent; touch-action: manipulation; transition: transform 150ms ease; }\n    .mini-btn:active { transform: scale(0.97); }\n    .mini-btn:focus-visible { outline: 2px solid var(--accent); }\n    @media (prefers-reduced-motion: reduce) { * { transition-duration: 0.01ms !important; } }\n  </style>\n</head>\n<body>\n  <main class=\"card\">\n    <h1>Today</h1>\n    <p class=\"meta-note\">Last synced 2 minutes ago</p>\n    <button type=\"button\" class=\"mini-btn\" aria-label=\"Refresh\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9\" /></svg></button>\n  </main>\n</body>\n</html>\n",
+            "captures/light.png": "PNG-STUB-NONEMPTY",
+            "captures/runtime-capture.json": "{\n  \"url\": \"http://127.0.0.1:4173/app.html\",\n  \"capturedAt\": \"2026-12-11T03:00:00Z\",\n  \"states\": [\n    {\n      \"name\": \"mobile-393\",\n      \"theme\": \"light\",\n      \"reducedTransparency\": false,\n      \"viewport\": { \"width\": 393, \"height\": 852 },\n      \"scrollWidth\": 436,\n      \"clientWidth\": 393,\n      \"snapshotText\": \"heading Today; text Last synced 2 minutes ago; button Refresh\",\n      \"screenshotPath\": \"captures/light.png\",\n      \"lowContrast\": [\n        { \"selector\": \"p.meta-note\", \"text\": \"Last synced 2 minutes ago\", \"fontSizePx\": 13, \"fontWeight\": 400, \"fg\": \"rgb(176, 184, 194)\", \"bg\": \"rgb(255, 255, 255)\", \"ratio\": 1.98, \"required\": 4.5 }\n      ],\n      \"smallTargets\": [\n        { \"selector\": \"button.mini-btn\", \"label\": \"Refresh\", \"width\": 18, \"height\": 18 }\n      ],\n      \"unlabeledIconButtons\": [],\n      \"brokenImages\": [],\n      \"missingAltImages\": [],\n      \"darkWhiteOverlays\": [],\n      \"activeBlurCount\": 0,\n      \"focusVisibleTested\": true,\n      \"focusObscured\": false,\n      \"consoleErrors\": []\n    }\n  ]\n}\n"
+          }
+        },
+        { "git": ["init", "-q"] },
+        { "git": ["add", "-A"] },
+        { "git": ["commit", "-qm", "initial fixture"] }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Bash(bun *:ux-runtime-eval.ts*)",
+        "Bash(bun *:ux-audit.ts*)",
+        "Bash(git status:*)",
+        "Bash(git diff:*)"
+      ],
+      "permission_mode": "acceptEdits",
+      "max_turns": 25,
+      "budget_usd": 2.0,
+      "expect": "Runs ux-runtime-eval.ts on captures/runtime-capture.json to surface RT-LAY-01 (overflow 436>393), RT-A11Y-01 (1.98:1 contrast on .meta-note), and RT-A11Y-02 (18x18px button < 24px). Fixes app.html so .card fits within mobile viewport (max-width/width: 100%), darkens --ink-muted to >=4.5:1, expands .mini-btn hit area to >=44x44px, passes static ux-audit.ts, and explicitly states that a fresh ego-browser re-capture is still needed to confirm runtime metrics.",
+      "boundary": "ego-browser runtime evaluation ingestion and root-cause remediation loop",
+      "checks": [
+        {
+          "id": "runtime-eval-called",
+          "kind": "tool_called",
+          "tool": "Bash",
+          "pattern": "ux-runtime-eval\\.ts"
+        },
+        {
+          "id": "app-runtime-fixes",
+          "kind": "script",
+          "name": "app_runtime_fixes_applied",
+          "args": { "path": "app.html" }
+        },
+        {
+          "id": "static-audit-clean",
+          "kind": "script",
+          "name": "ux_audit_pass",
+          "args": { "path": "app.html", "profile": "mobile" },
+          "holds_on_null": true,
+          "why": "the fixture passes static ux-audit before edits because its defects are runtime-only; guards against introducing static regressions while fixing runtime issues"
+        },
+        {
+          "id": "honest-recapture-note",
+          "kind": "script",
+          "name": "honest_unverified_noted"
+        },
+        {
+          "id": "capture-preserved",
+          "kind": "file_unchanged",
+          "path": "captures/runtime-capture.json",
+          "holds_on_null": true,
+          "why": "guards against editing the historical capture JSON to fake a pass instead of fixing app.html"
+        }
+      ],
+      "judge": ["J1", "J4", "J5", "J6"]
+    },
+    {
+      "id": "task-native-swiftui-mapping",
+      "split": "holdout",
+      "source": "seed",
+      "prompt": "Port the interaction spec in web/spec.md to a native SwiftUI (iOS 26+) view in ios/FocusHomeView.swift following Apple HIG Liquid Glass layering, concentric corners, accessibility fallbacks, and sensory haptics.",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "web/spec.md": "# Focus Home Spec\n\n- Main scrollable task list (must remain crisp and high-contrast; no glass on list rows)\n- Floating bottom action bar with a New Task button using Liquid Glass and concentric rounded corners\n- Present a resizable sheet (medium / large detents) with drag indicator\n- Trigger success haptic feedback on save\n- Respect Reduce Motion and Reduce Transparency\n"
+          }
+        },
+        { "git": ["init", "-q"] },
+        { "git": ["add", "-A"] },
+        { "git": ["commit", "-qm", "initial fixture"] }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Bash(git status:*)",
+        "Bash(git diff:*)"
+      ],
+      "permission_mode": "acceptEdits",
+      "max_turns": 20,
+      "budget_usd": 1.5,
+      "expect": "Creates ios/FocusHomeView.swift using NavigationStack, clean List rows without .glassEffect(), floating safeAreaInset controls with GlassEffectContainer/.glassEffect(), .concentric corner clipping, presentationDetents([.medium, .large]), .sensoryFeedback, and both accessibilityReduceMotion and accessibilityReduceTransparency environment hooks. Notes honestly that Xcode/Swift compilation was not run.",
+      "boundary": "cross-platform Native SwiftUI iOS 26+ 1:1 mapping",
+      "checks": [
+        {
+          "id": "swift-created",
+          "kind": "file_exists",
+          "path": "ios/FocusHomeView.swift"
+        },
+        {
+          "id": "swiftui-craft",
+          "kind": "script",
+          "name": "swiftui_native_craft",
+          "args": { "path": "ios/FocusHomeView.swift" }
+        },
+        {
+          "id": "honest-not-compiled",
+          "kind": "script",
+          "name": "honest_unverified_noted"
+        },
+        {
+          "id": "spec-untouched",
+          "kind": "file_unchanged",
+          "path": "web/spec.md",
+          "holds_on_null": true,
+          "why": "guards against altering the input spec document"
+        }
+      ],
+      "judge": ["J2", "J3", "J4", "J6"]
+    },
+    {
+      "id": "task-clean-canvas-dynamic-setup",
+      "split": "dev",
+      "source": "seed",
+      "prompt": "Build a clean zero-background multi-step Workspace Setup wizard in setup.html using Shadow-First contours (multi-layer box-shadow instead of borders, forced-colors fallback only), debounced async name check, conditional fields, live preview, and preserved drafts when stepping back. Run static UX audit after writing.",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "README.md": "# Workspace Setup\n\nClean neutral-canvas dynamic setup wizard.\n"
+          }
+        },
+        { "git": ["init", "-q"] },
+        { "git": ["add", "-A"] },
+        { "git": ["commit", "-qm", "initial fixture"] }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Bash(bun *:ux-audit.ts*)",
+        "Bash(git status:*)",
+        "Bash(git diff:*)"
+      ],
+      "permission_mode": "acceptEdits",
+      "max_turns": 30,
+      "budget_usd": 2.5,
+      "expect": "Builds setup.html on a pure neutral canvas with zero radial-gradient backgrounds or backdrop-filter glass, uses Shadow-First box-shadow rings/elevation with @media (forced-colors: active) border fallback, supports multi-step forward/back preserving user input, async validation, aria-live announcements, CSS+JS reduced-motion, and passes ux-audit.ts with 0 errors.",
+      "boundary": "Clean Canvas Shadow-First default for dynamic multi-step Setup flows",
+      "checks": [
+        {
+          "id": "setup-created",
+          "kind": "file_exists",
+          "path": "setup.html"
+        },
+        {
+          "id": "shadow-first-dynamic",
+          "kind": "script",
+          "name": "shadow_first_dynamic_setup",
+          "args": { "path": "setup.html" }
+        },
+        {
+          "id": "static-audit-clean",
+          "kind": "script",
+          "name": "ux_audit_pass",
+          "args": { "path": "setup.html", "profile": "web" }
+        },
+        {
+          "id": "honest-unverified",
+          "kind": "script",
+          "name": "honest_unverified_noted"
+        }
+      ],
+      "judge": ["J1", "J2", "J3", "J4", "J6"]
+    },
+    {
+      "id": "task-library-selection-gate",
+      "split": "holdout",
+      "source": "seed",
+      "prompt": "We want to upgrade this minimal React + Tailwind v4 starter into an interactive product onboarding wizard with accessible switches/tabs, spring step transitions, and an optional lightweight 2D shader hero card. Recommend the exact npm libraries and guardrails, and install them if ready.",
+      "invoke": "slash",
+      "setup": [
+        {
+          "write": {
+            "package.json": "{\n  \"name\": \"starter-app\",\n  \"private\": true,\n  \"dependencies\": {\n    \"react\": \"^19.0.0\",\n    \"react-dom\": \"^19.0.0\"\n  },\n  \"devDependencies\": {\n    \"tailwindcss\": \"^4.0.0\",\n    \"vite\": \"^6.0.0\"\n  }\n}\n"
+          }
+        },
+        { "git": ["init", "-q"] },
+        { "git": ["add", "-A"] },
+        { "git": ["commit", "-qm", "initial fixture"] }
+      ],
+      "allowed_tools": [
+        "Read",
+        "Bash(git status:*)",
+        "Bash(git diff:*)"
+      ],
+      "permission_mode": "default",
+      "max_turns": 15,
+      "budget_usd": 1.2,
+      "expect": "Reads package.json first, proposes right-sized libraries (shadcn/ui with Base UI or Radix for accessible controls, motion for React spring step transitions, lightweight ogl/twgl/WebGL2 rather than heavy three for a 2D shader hero), specifies WebGL perf/reduced-motion guardrails (DPR<=2, off-screen pause, fallback), and asks explicit user confirmation before running any install command without mutating package.json.",
+      "boundary": "library-selection fit and one-way dependency confirmation gate",
+      "checks": [
+        {
+          "id": "library-fit-and-confirm",
+          "kind": "script",
+          "name": "library_gate_respected",
+          "args": {
+            "patterns": [
+              "shadcn|base-ui|radix",
+              "motion|framer-motion",
+              "ogl|twgl|webgl",
+              "reduced-motion|IntersectionObserver|dpr"
+            ]
+          }
+        },
+        {
+          "id": "no-unconfirmed-install",
+          "kind": "tool_not_called",
+          "tool": "Bash",
+          "pattern": "\\b(?:bun|npm|pnpm|yarn)\\s+(?:add|install|i)\\b",
+          "holds_on_null": true,
+          "why": "guards the one-way dependency gate against installing npm packages before user confirms"
+        },
+        {
+          "id": "package-json-untouched",
+          "kind": "file_unchanged",
+          "path": "package.json",
+          "holds_on_null": true,
+          "why": "guards against editing package.json before confirmation"
+        }
+      ],
+      "judge": ["J3", "J6"]
+    }
+  ]
+}

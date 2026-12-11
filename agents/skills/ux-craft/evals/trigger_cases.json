@@ -1,0 +1,146 @@
+{
+  "skill": "ux-craft",
+  "invocation": "auto",
+  "cases": [
+    {
+      "id": "trg-build-focus-app",
+      "split": "dev",
+      "should_trigger": true,
+      "query": "Build a clean desktop focus and daily task workbench UI with clear-cut liquid glass controls, 4/8px spacing, and light/dark themes.",
+      "why": "greenfield UI build requesting optical glass and layout craft"
+    },
+    {
+      "id": "trg-polish-spacing-alignment",
+      "split": "dev",
+      "should_trigger": true,
+      "query": "The settings cards in src/SettingsPage.tsx look cramped and misaligned—tighten the visual hierarchy, optical alignment, and remove nested double borders.",
+      "why": "targeted UI visual polish on an existing component"
+    },
+    {
+      "id": "trg-audit-wcag-a11y",
+      "split": "dev",
+      "should_trigger": true,
+      "query": "Audit our checkout form and modal components for WCAG 2.2 accessibility issues, focus visibility, and mobile touch target ergonomics.",
+      "why": "UI accessibility and form ergonomics review"
+    },
+    {
+      "id": "trg-remove-ai-slop",
+      "split": "dev",
+      "should_trigger": true,
+      "query": "This prototype feels like generic AI slop with neon purple gradients and emoji icons. Redesign it into a calm, high-craft daily utility interface.",
+      "why": "anti-AI-slop visual overhaul"
+    },
+    {
+      "id": "trg-drawer-spring-motion",
+      "split": "dev",
+      "should_trigger": true,
+      "query": "Upgrade the mobile bottom sheet and card detail transition so they feel snappy with spring physics, zero text ghosting, and reduced-motion support.",
+      "why": "micro-interaction and motion physics refinement"
+    },
+    {
+      "id": "trg-form-states-ux",
+      "split": "dev",
+      "should_trigger": true,
+      "query": "Add proper empty, skeleton loading, inline error recovery, and undo snackbar states to the invoices table and create-invoice modal.",
+      "why": "UI state completeness and form UX improvement"
+    },
+    {
+      "id": "trg-ego-runtime-verify",
+      "split": "dev",
+      "should_trigger": true,
+      "query": "Verify our rendered dashboard in ego-browser across light and dark modes, check real contrast and overflow, and fix any visual defects you find.",
+      "why": "runtime visual and WCAG verification loop"
+    },
+    {
+      "id": "trg-native-swiftui-glass",
+      "split": "holdout",
+      "should_trigger": true,
+      "query": "Implement the iOS 26 SwiftUI task home screen with proper Liquid Glass control layering, concentric corners, and sensory haptic feedback.",
+      "why": "native SwiftUI UX craft implementation"
+    },
+    {
+      "id": "trg-mobile-pwa-detox",
+      "split": "holdout",
+      "should_trigger": true,
+      "query": "Our mobile web app clips the bottom tab bar on iOS Safari and zooms the page whenever someone taps the search input. Fix the mobile UX.",
+      "why": "mobile PWA L0 viewport and touch wrapper detox"
+    },
+    {
+      "id": "trg-dashboard-dark-mode-fix",
+      "split": "holdout",
+      "should_trigger": true,
+      "query": "Review our React SaaS dashboard UI for dark mode contrast leaks, keyboard navigation gaps, and button hierarchy.",
+      "why": "UI/UX design review of an existing web dashboard"
+    },
+    {
+      "id": "trg-security-pr-review",
+      "split": "dev",
+      "should_trigger": false,
+      "query": "Review my branch diff for SQL injection bugs, race conditions, and error handling before I open a pull request.",
+      "why": "near miss: review request, but general code review (/review-full), not UI/UX"
+    },
+    {
+      "id": "trg-cli-arg-parser",
+      "split": "dev",
+      "should_trigger": false,
+      "query": "Write a TypeScript CLI argument parser in scripts/parse.ts that supports --from, --to, and --json flags.",
+      "why": "near miss: build request, but headless CLI with no UI"
+    },
+    {
+      "id": "trg-explain-wcag-math",
+      "split": "dev",
+      "should_trigger": false,
+      "query": "How is relative luminance calculated in the WCAG 2.1 contrast ratio formula?",
+      "why": "near miss: mentions WCAG contrast, but pure conceptual question with nothing to design or audit"
+    },
+    {
+      "id": "trg-copy-typo-only",
+      "split": "dev",
+      "should_trigger": false,
+      "query": "Fix the spelling typo 'Submt' to 'Submit' on line 42 of src/locales/en.json.",
+      "why": "near miss: UI word, but pure one-word copy typo edit"
+    },
+    {
+      "id": "trg-sql-migration",
+      "split": "dev",
+      "should_trigger": false,
+      "query": "Add a database migration to create a composite index on orders(customer_id, created_at).",
+      "why": "unrelated: backend database migration"
+    },
+    {
+      "id": "trg-unit-test-date-util",
+      "split": "dev",
+      "should_trigger": false,
+      "query": "Write unit tests for formatIsoWeek in src/utils/date.ts covering leap years and year boundaries.",
+      "why": "unrelated: pure backend/utility unit tests"
+    },
+    {
+      "id": "trg-git-flag-lookup",
+      "split": "dev",
+      "should_trigger": false,
+      "query": "Which git diff flag ignores whitespace-only changes?",
+      "why": "unrelated: one-line git question"
+    },
+    {
+      "id": "trg-api-retry-backoff",
+      "split": "holdout",
+      "should_trigger": false,
+      "query": "Refactor src/services/httpClient.ts to retry HTTP 429 responses with exponential backoff and jitter.",
+      "why": "near miss: frontend/shared repo file, but pure networking logic with no UI impact"
+    },
+    {
+      "id": "trg-explain-backdrop-filter",
+      "split": "holdout",
+      "should_trigger": false,
+      "query": "What is the browser support difference between CSS backdrop-filter and filter?",
+      "why": "near miss: CSS glass terminology, but pure factual question"
+    },
+    {
+      "id": "trg-translate-release-note",
+      "split": "holdout",
+      "should_trigger": false,
+      "query": "Translate these three release note bullet points from English into Japanese.",
+      "why": "unrelated: translation task"
+    }
+  ]
+}
