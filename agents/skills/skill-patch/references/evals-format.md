@@ -17,7 +17,7 @@ The scripts enforce these shapes (`scripts/cases.ts`); `evals.ts check` names ev
 
 - `invocation`: `auto` when the model may load the skill by itself; `manual` when its frontmatter sets `disable-model-invocation` (then no `should_trigger: true` case).
 - An `auto` skill needs at least 3 cases on each side and a holdout case on each side; Section 4 of `SKILL.md` asks for 8 a side.
-- A trigger session gets no fixture and no tool beyond the defaults, at most 3 turns and $0.30. It passes when the skill loads exactly when `should_trigger` says. A baseline without the skill is not run: it never loads.
+- A trigger session gets no fixture and no tool beyond the defaults, at most 3 turns and $0.30. It passes when the session attempts to invoke the skill (a Skill tool call that names it, refused or not) exactly when `should_trigger` says. A baseline without the skill is not run: it has nothing to invoke.
 
 ## `task_cases.json`
 

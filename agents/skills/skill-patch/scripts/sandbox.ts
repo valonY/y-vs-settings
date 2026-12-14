@@ -372,21 +372,21 @@ function tokensOf(usage: unknown): number | null {
   return total;
 }
 
-/** True when a call is the Skill tool loading `name` (bare or plugin-qualified). */
+/**
+ * True when a call is the Skill tool loading `name` (bare or plugin-qualified). Only the `skill`
+ * field names the skill: `args` is free text and can hold another skill's name.
+ */
 export function loadsSkill(call: KitCall, name: string): boolean {
   if (call.tool !== "Skill") return false;
-  let input: Record<string, unknown> = {};
+  let skill: unknown;
   try {
-    input = JSON.parse(call.input) as Record<string, unknown>;
+    skill = (JSON.parse(call.input) as Record<string, unknown>).skill;
   } catch {
     return false;
   }
-  for (const value of Object.values(input)) {
-    if (typeof value !== "string") continue;
-    const word = value.trim().replace(/^\//, "").split(/\s/)[0];
-    if (word === name || word.endsWith(`:${name}`)) return true;
-  }
-  return false;
+  if (typeof skill !== "string") return false;
+  const word = skill.trim().replace(/^\//, "").split(/\s/)[0];
+  return word === name || word.endsWith(`:${name}`);
 }
 
 /**
