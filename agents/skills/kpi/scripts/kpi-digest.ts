@@ -694,7 +694,8 @@ class GitHistory {
       ...(head ? ["HEAD"] : []),
       "--fixed-strings",
       "--regexp-ignore-case",
-      `--author=${email}`,
+      // In angle brackets, as the author line holds it: the bare address would also match a longer one that ends with it.
+      `--author=<${email}>`,
       `--since=${this.#since}`,
       `--until=${this.#until}`,
       "--no-merges",
@@ -719,11 +720,18 @@ class GitHistory {
       selection = this.#selection(email, false);
       log = git(repository.where, ["log", ...selection, ...format]);
     }
+    if (log === null) {
+      // A log over the branches alone prints nothing when there is no commit, so a failure here (a timeout, a damaged repository) is not "no commits".
+      this.notes.push(`${tildePath(repository.root)}: git log failed or timed out, so its commits are missing from this digest`);
+      return;
+    }
     const commits = log ? log.split(/\r?\n/) : [];
     repository.commits = commits.slice(0, COMMITS_PER_REPO);
     repository.total = commits.length;
     if (commits.length > COMMITS_PER_REPO) {
-      repository.total = Number(git(repository.where, ["rev-list", "--count", ...selection])) || commits.length;
+      const counted = Number(git(repository.where, ["rev-list", "--count", ...selection]));
+      if (counted > 0) repository.total = counted;
+      else this.notes.push(`${tildePath(repository.root)}: its commits could not be counted; it has at least ${commits.length}`);
     }
   }
 
