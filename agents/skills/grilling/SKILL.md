@@ -53,6 +53,7 @@ Keep this ledger in context from the first round and print it whole at the end:
 ```text
 Result: <observable outcome>
 Not in scope: <...>
+Fixed: <constraints and decisions already made>
 D1: <decision> — <reason>
 A1: <default taken, not vetoed> — <reason>
 F1: <fact> — <file:line or command>

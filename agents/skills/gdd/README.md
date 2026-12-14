@@ -70,7 +70,7 @@ Deep 信号：
 - **归属与完成条件**：落盘文件及其收尾回复中，是否为完成条件唯一由“是否在末尾 `index.requirements` 中”决定，前缀只表归属（不在索引中的前缀是纯分组标题，没有账本行）；回复里的契约没有索引，所列每个 ID 皆为完成条件；中途升落盘时，ID 行连同子项原样搬进 `## Done-when`，契约其余各行填进模板对应字段，全部 ID 进入 `index.requirements`。
 - **执行顺序归 `Plan`**：人读的是 `## Plan`，不以 JSON 索引数组顺序表达执行顺序。
 - **已有契约先复述**：这个工作项已有契约时（在对话里、上下文压缩后、或在它的 `.gdd.md` 里），下一次编辑前先复述契约和账本，不另立新契约；缺了某个 ID 或决定，就回到原处重读，绝不凭记忆重建；原处也没了就直说，按需求重写，并把重建的内容列进 `Assumed`。
-- **接 `/grilling` 账本**：你指给它的 `/grilling` 账本提供需求：`Result` 作目标，`Not in scope` 进 `Out`，`D<n>` 是已定的决定（行为类的直接成为完成条件），`A<n>` 进 `Decided`，`F<n>` 在有 ID 依赖它之前重新核实，`O<n>` 成为 `decision<n>` 或未知项，`First step` 作为 `Plan` 的第一步。
+- **接 `/grilling` 账本**：你指给它的 `/grilling` 账本提供需求：`Result` 作目标，`Not in scope` 进 `Out`，`Fixed` 行和 `D<n>` 是已定的约束与决定（行为类的直接成为完成条件），`A<n>` 进 `Decided`，`F<n>` 在有 ID 依赖它之前重新核实，`O<n>` 成为 `decision<n>` 或未知项，`First step` 作为 `Plan` 的第一步。
 - **与 `*.sdd.md` 和 `/swarm` 并存**：实现 `*.sdd.md` 时在正文引 `"<路径> R<n> / A<n>"`；`/swarm` 用同一套 ID 语法，在 GDD 工作项上发起 `/swarm` 时，GDD ID 直接作为它的台账 ID。
 
 回复内契约模板（Standard 与无需落盘的 Deep）：
