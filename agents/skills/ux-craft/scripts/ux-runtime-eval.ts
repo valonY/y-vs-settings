@@ -215,7 +215,7 @@ interface RuntimeReport {
   warnings: number;
   verdict: "PASS" | "FAIL";
   findings: RuntimeFinding[];
-  /** Checks that had no input in this capture, so their silence is not a pass. */
+  /** Checks that had no input in this capture, and listed states it lacks, so their silence is not a pass. */
   notChecked: string[];
   /** Chrome height and controls above the first content, per state: facts for the Section 6 review, not a verdict. */
   chrome: { state: string; viewportHeight: number; contentTop: number; firstRowTop: number | null; rowsInView: number | null; tablesInView: number | null; rows: number; controlsAbove: string[] }[];
@@ -237,6 +237,23 @@ interface StateContext {
 
 /** Allowed `--profile` values. */
 const VALID_PROFILES = new Set<string>(["web", "mobile", "desktop", "glass"]);
+
+/**
+ * The states `runtime-verification.md` §2 lists. A captured state counts for an entry when its name
+ * contains the entry (`loading`, `loading-compose`), so keep the two lists in step.
+ */
+const LISTED_STATES = [
+  "light-desktop",
+  "error-focused",
+  "input-focused",
+  "tabs-switched",
+  "dark-desktop",
+  "mobile-393",
+  "drag-in-progress",
+  "sidebar-collapsed",
+  "loading",
+  "selected-hovered",
+];
 
 /** Allowed `--format` values. */
 const VALID_FORMATS = new Set<string>(["text", "json"]);
@@ -351,6 +368,25 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
     }
     const rect = el.getBoundingClientRect();
     return rect.width > 0.5 && rect.height > 0.5;
+  }
+  // An element with opacity below 1 is painted with its subtree as one group, then mixed with what lies
+  // behind it, so the opacity thins the text and its background alike. Returns the colour as it is seen.
+  function throughOpacity(el, color) {
+    let seen = color;
+    for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
+      const opacity = Number(getComputedStyle(cur).opacity);
+      if (opacity >= 0.99) continue;
+      const behind = cur.parentElement ? effectiveBg(cur.parentElement) : canvasBase;
+      seen = blendOver({ r: seen.r, g: seen.g, b: seen.b, a: opacity }, behind);
+    }
+    return seen;
+  }
+  // Text of an inactive control is exempt from contrast (WCAG 1.4.3): the control is disabled itself or
+  // through an ancestor, or the text is the label of a disabled control.
+  function isInactive(el) {
+    if (el.closest(":disabled, [disabled], [aria-disabled='true'], [data-disabled]")) return true;
+    const label = el.closest("label");
+    return Boolean(label && label.control && label.control.disabled);
   }
   // A body row that says "no data" or "loading" in place of a record: one cell spanning the columns, or no text at all (a skeleton).
   function isPlaceholderRow(row) {
@@ -666,23 +702,36 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
       if (node.nodeType === 3) ownText += node.textContent || "";
     }
     ownText = ownText.trim();
-    if (ownText.length >= 2 && !el.closest("[aria-hidden='true']")) {
-      const fgRaw = toRgba(style.color);
-      if (fgRaw && fgRaw.a > 0.05) {
-        const bg = effectiveBg(el);
-        const fg = fgRaw.a < 0.99 ? blendOver(fgRaw, bg) : fgRaw;
-        const fontSizePx = Number.parseFloat(style.fontSize) || 14;
-        const fontWeight = Number.parseInt(style.fontWeight, 10) || 400;
+    // An empty text field shows its placeholder, which is no text node; its colour is the pseudo-element's.
+    // A typed value is not read, so the capture never holds what a user entered.
+    let textStyle = style;
+    if ((el.tagName === "INPUT" || el.tagName === "TEXTAREA") && el.placeholder && !el.value) {
+      ownText = el.placeholder.trim();
+      textStyle = getComputedStyle(el, "::placeholder");
+    }
+    // One character counts when it is a letter or a digit (a CJK label, a count badge); a lone punctuation mark does not.
+    const hasMeasurableText = ownText.length >= 2 || /[\\p{L}\\p{N}]/u.test(ownText);
+    if (hasMeasurableText && !el.closest("[aria-hidden='true']") && !isInactive(el)) {
+      const fgRaw = toRgba(textStyle.color);
+      // A placeholder can carry an opacity of its own, which thins it as the colour's alpha does.
+      const fgAlpha = fgRaw ? fgRaw.a * (textStyle === style ? 1 : Number(textStyle.opacity || 1)) : 0;
+      if (fgRaw && fgAlpha > 0.05) {
+        const ownBg = effectiveBg(el);
+        // The text's own alpha mixes it with its background; opacity then mixes both with what lies behind.
+        const fg = throughOpacity(el, fgAlpha < 0.99 ? blendOver({ r: fgRaw.r, g: fgRaw.g, b: fgRaw.b, a: fgAlpha }, ownBg) : fgRaw);
+        const bg = throughOpacity(el, ownBg);
+        const fontSizePx = Number.parseFloat(textStyle.fontSize) || 14;
+        const fontWeight = Number.parseInt(textStyle.fontWeight, 10) || 400;
         const isLarge = fontSizePx >= 24 || (fontSizePx >= 18.66 && fontWeight >= 700);
         const required = isLarge ? 3.0 : 4.5;
         const ratio = Number(contrastRatio(fg, bg).toFixed(2));
-        if (ratio < required && Number(style.opacity) >= 0.7) {
+        if (ratio < required) {
           lowContrast.push({
             selector: describeEl(el),
             text: ownText.slice(0, 36),
             fontSizePx: Number(fontSizePx.toFixed(1)),
             fontWeight,
-            fg: style.color,
+            fg: textStyle.color,
             bg: rgbText(bg),
             ratio,
             required,
@@ -717,6 +766,7 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
   for (const el of cornerShapeSupported ? allEls : []) {
     const box = el.getBoundingClientRect();
     if (box.width < 8 || box.height < 8) continue;
+    if (!isVisible(el)) continue;
     const st = getComputedStyle(el);
     const side = Math.min(box.width, box.height);
     let minRadius = Infinity;
@@ -817,6 +867,7 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
       const r = el.getBoundingClientRect();
       if (r.width <= 1 || r.height <= 1 || r.right <= 0 || r.bottom + window.scrollY <= 0) continue;
       if (r.bottom + window.scrollY > contentTop + 1) continue;
+      if (!isVisible(el)) continue;
       const label = el.getAttribute("aria-label") || el.textContent || el.getAttribute("placeholder") || describeEl(el);
       controlsAbove.push(label.trim().replace(/\\s+/g, " ").slice(0, 40));
       // A tab bar switches the content below it; it is navigation of that content, not a chrome row.
@@ -947,7 +998,7 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
 
   return {
     theme: isDarkTheme ? "dark" : "light",
-    reducedTransparency: document.documentElement.getAttribute("data-reduce-transparency") === "true",
+    reducedTransparency: document.documentElement.hasAttribute("data-reduce-transparency"),
     viewport: { width: window.innerWidth, height: window.innerHeight },
     scrollWidth: document.documentElement.scrollWidth,
     clientWidth: document.documentElement.clientWidth,
@@ -1274,7 +1325,7 @@ function checkMediaAndMaterials(ctx: StateContext): void {
       severity: "error",
       state: name,
       message: `Reduce Transparency state still has ${state.activeBlurCount} active backdrop-filter blur element(s).`,
-      fix: "Clear backdrop-filter across all glass layers under both [data-reduce-transparency='true'] and @media (prefers-reduced-transparency: reduce).",
+      fix: "Clear backdrop-filter across all glass layers under both [data-reduce-transparency] and @media (prefers-reduced-transparency: reduce).",
     });
   }
 }
@@ -1407,7 +1458,7 @@ function checkNavigation(ctx: StateContext): void {
         severity: "error",
         state: name,
         message: `${s.sidebar}: ${problems.join("; ")}.`,
-        fix: "Label the landmark (<nav aria-label=\"Main\">) and keep each item's text in the DOM, visually hidden in the rail, never display:none (visual-hierarchy-and-layout.md §8).",
+        fix: "Label the landmark for its section (<nav aria-label=\"Orders sections\">; \"Main\" belongs to the top bar) and keep each item's text in the DOM, visually hidden in the rail, never display:none (visual-hierarchy-and-layout.md §8).",
       });
     }
   }
@@ -1454,6 +1505,16 @@ function noteUncollectedChecks(states: RuntimeStateCapture[], notChecked: string
   }
   if (!states.some((s) => Array.isArray(s.consoleErrors))) {
     notChecked.push("RT-RUN-01 not checked: no state carries consoleErrors (call the collector again after the first call on the page, or add the browser console's errors)");
+  }
+}
+
+/** Lists every `LISTED_STATES` entry that no captured state is named after, so a skipped state is reported and not passed over in silence. */
+function noteUncapturedStates(states: RuntimeStateCapture[], notChecked: string[]): void {
+  const names = states.map((s) => s.name || "default");
+  for (const listed of LISTED_STATES) {
+    if (!names.some((name) => name.includes(listed))) {
+      notChecked.push(`State ${listed} not captured: capture it, or report why not (the UI has no such state, or the change does not touch it)`);
+    }
   }
 }
 
@@ -1573,6 +1634,7 @@ function main(): number {
   }
 
   noteUncollectedChecks(bundle.states, notChecked);
+  noteUncapturedStates(bundle.states, notChecked);
   if (opts.skipScreenshotFs) {
     notChecked.push("RT-EVID-02/03 not checked: --skip-screenshot-fs skipped the screenshot files; confirm you Read every state's screenshot in the session, else report the screenshot review as not run");
   }
