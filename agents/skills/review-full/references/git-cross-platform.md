@@ -88,7 +88,7 @@ git --no-pager -c core.quotepath=false rev-parse --verify HEAD
      - If it fails (unrelated histories) OR SHA `== H` (you are on or aligned with the repo's default branch) -> **stop Step 2 immediately** and go to Step 3 (do NOT fall through to a legacy `origin/master`/`master` branch, which would drag in years of old commits).
   3. **Local-only / on-default-branch fallback** (no default ref found, or default ref merge-base `== H`): check `git --no-pager -c core.quotepath=false status --porcelain --untracked-files=normal`:
      - If dirty (staged, unstaged, or untracked changes exist) -> `<B> = HEAD` (review uncommitted work without dragging in older commits).
-     - If clean -> try `git --no-pager -c core.quotepath=false rev-parse --verify "HEAD~1"`; if it succeeds, `<B> = HEAD~1`; if it fails (root commit), `<B> = 4b825dc642cb6eb9a060e54bf8d69288fbee4904` (Git empty-tree SHA).
+     - If clean -> try `git --no-pager -c core.quotepath=false rev-parse --verify "HEAD~1"`; if it succeeds, `<B> = HEAD~1`; if it fails, check `git --no-pager rev-parse --is-shallow-repository`: on `true` a shallow clone may hide the parent, so stop and report that the history is too shallow to diff this commit; otherwise (root commit) `<B> = 4b825dc642cb6eb9a060e54bf8d69288fbee4904` (Git empty-tree SHA).
 
   Record resolved `<B>` in the review summary. Inspect **net workspace diff** (compares `<B>` directly to working tree, avoiding false positives on locally reverted lines):
   ```text
@@ -121,7 +121,7 @@ git --no-pager -c core.quotepath=false rev-parse --verify HEAD
    ```text
    git --no-pager -c core.quotepath=false rev-list --parents -n 1 "<sha>"
    ```
-   - 1 token (root commit): `<base> = 4b825dc642cb6eb9a060e54bf8d69288fbee4904`.
+   - 1 token: check `git --no-pager rev-parse --is-shallow-repository`. On `true` a shallow clone may hide the parent: stop and report that the history is too shallow to diff this commit. Otherwise (root commit) `<base> = 4b825dc642cb6eb9a060e54bf8d69288fbee4904`.
    - 2 tokens (normal commit): `<base> = "<sha>~1"`.
    - 3+ tokens (merge commit): `<base> = "<sha>~1"` (first-parent diff — avoids `git show` `--cc` hiding merged changes) and note `merge commit (first-parent diff)`.
 2. List changed files and commit message:
