@@ -40,7 +40,7 @@ Each step names the files it touches, the one action, its verify command with th
 - **Confirmations across boundaries (two separate rules):**
   - **Within the same session across a compaction**, a confirmation already granted for an unused action remains valid.
   - **Across a new session, another agent, or another person** (including resuming or handing off a `.gdd.md` file), recorded confirmations are **memos only**: every one-way door must be re-confirmed with the user, and `## State` must never mark it "authorized" / "已授权".
-- **Resume order on a persisted `.gdd.md`:** read the file → run `check` (Section 10) → continue in order: **`## State` next step → items `not delivered` other than dropped, and items `implemented, not verified` → items with no ledger line**; dropped and `needs your check` items stay as they are. Naming the file to resume is the go-ahead to update its `## Ledger` and `## State`, and to fix the format errors `check` reports without changing what any item says.
+- **Resume order on a persisted `.gdd.md`:** read the file → run `check` (Section 10) → continue in order: **`## State` next step → items `not delivered` other than dropped, and items `implemented, not verified` → items with no ledger line**; dropped and `needs your check` items stay as they are, except one that waits on a `decision<n>` the user has answered since (Section 8). Naming the file to resume is the go-ahead to update its `## Ledger` and `## State`, and to fix the format errors `check` reports without changing what any item says.
 - **Parallel work:** `/swarm` fits when two or more slices share no file and have no order between them (`SKILL.md` Section 4).
 
 ## 7. One-way doors inside the work
@@ -54,7 +54,7 @@ Each step names the files it touches, the one action, its verify command with th
 Applies to a scheduled, background, or delegated run, or a user who asked not to be interrupted.
 
 - Never wait and never invent consent. A default you chose is `Decided`, never "the user confirmed".
-- Decide what is yours. For what is the user's, build on the recommended option, mark affected IDs `(pending decision<n>)`, and finish everything they do not block; such an ID closes `needs your check — decision<n>`.
+- Decide what is yours. For what is the user's, build on the recommended option, mark affected IDs `(pending decision<n>)`, and finish everything they do not block; such an ID closes `needs your check — decision<n>`. When the user answers, the recommended option leaves the ID with the status its proof gives; any other answer reopens it as `not delivered — <what the answer changes>`.
 - Take no one-way door that still needs confirmation.
 - Stop at one of two complete deliveries: the ledger with every ID reported, or that ledger plus one batch of open decisions showing what each option changes.
 

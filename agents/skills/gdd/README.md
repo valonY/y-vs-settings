@@ -17,7 +17,7 @@
 | `/gdd 按上面的 grilling 账本做` | 把确认过的 `/grilling` 账本当需求读入，写成契约后开工 |
 | `/gdd rsi` | 手动开一轮 RSI：处理记录最多的自身缺陷条目（含它记下的各个根因）和同一文件里的其他未结条目，改动经你批准后写入（见下文“RSI 自进化”） |
 | 在需求里写“不要测试” | 不写、不改、不跑测试，也不用别的名义替代；证明要运行改动行为的条目（测试，或会运行它的检查；含 `guard`）报 `implemented, not verified` |
-| 在需求里写“别问我” | 属于 agent 的决定自己定并记入 `Decided`；属于你的决定按推荐项先写、标为 `(pending decision<n>)`，这些条目收尾时写 `needs your check — decision<n>`；不走任何仍需确认的单向操作 |
+| 在需求里写“别问我” | 属于 agent 的决定自己定并记入 `Decided`；属于你的决定按推荐项先写、标为 `(pending decision<n>)`，这些条目收尾时写 `needs your check — decision<n>`，你答复后选推荐项的按其证明定状态、选了别的改回 `not delivered` 并写明要改什么；不走任何仍需确认的单向操作 |
 
 ## 核心思想
 
