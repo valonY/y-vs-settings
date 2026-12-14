@@ -1178,7 +1178,8 @@ function auditTagSemantics(
 
   if (tag.tag === "div" || tag.tag === "span") {
     const hasClick = /\bonclick\s*=/i.test(tag.attrs);
-    const isStopOnly = /stopPropagation\s*\(\s*\)\s*\}?$/i.test(tag.attrs);
+    // A handler that only stops propagation is not a click target; it may sit anywhere among the attributes.
+    const isStopOnly = STOP_ONLY_CLICK_RE.test(tag.attrs);
     const hasRole = /\brole\s*=/i.test(tag.attrs);
     const hasKeyboard = /\b(?:onkeydown|onkeyup|onkeypress|tabindex)\s*=/i.test(tag.attrs);
     if (hasClick && !isStopOnly && (!hasRole || !hasKeyboard)) {
@@ -1270,20 +1271,24 @@ function auditButtonTag(file: ParsedFile, tag: OpeningTag, findings: Finding[]):
   }
 }
 
-/** Runs CSS-block checks: Tailwind v4 unlayered focus, mobile input font-size, dark white overlay, task line-through. */
+/** Runs CSS-block checks: slow surface transitions, Tailwind v4 unlayered focus, mobile input font-size, dark white overlay, task line-through. */
 function auditCssBlocks(
   file: ParsedFile,
   profile: ResolvedProfile,
   signals: ProjectSignals,
   findings: Finding[],
 ): void {
+  // Only a stylesheet or a `<style>` block holds CSS rules. In a JSX file the scanner takes every `{}` for a
+  // rule body and the code before it (a function signature) for its selector, so no check below applies.
+  if (!file.isStyleOnly && !file.isHtmlLike) return;
   for (const rule of file.cssRules) {
     if (rule.header.startsWith("@")) continue;
+
+    auditSlowSurfaceRule(file, rule, findings);
 
     // UX-TW4-01: unlayered :focus-visible anywhere in a Tailwind v4 project beats every @layer utilities rule.
     if (
       signals.hasTailwindV4 &&
-      (file.isStyleOnly || file.isHtmlLike) &&
       /:focus-visible\b/i.test(rule.header) &&
       !rule.ancestors.some((header) => /^@(?:layer|utility)\b/i.test(header))
     ) {
@@ -1416,25 +1421,83 @@ function auditViewportHeightLine(file: ParsedFile, cssLines: string[], idx: numb
   });
 }
 
+/** An `onClick` (JSX) or `onclick` (HTML) whose whole handler is one `stopPropagation()` call. */
+const STOP_ONLY_CLICK_RE =
+  /\bonclick\s*=\s*(?:\{\s*\(?[^)=]*\)?\s*=>\s*\{?\s*[\w$.]*stopPropagation\s*\(\s*\)\s*;?\s*\}?\s*\}|["'][\w$.]*stopPropagation\s*\(\s*\)\s*;?["'])/i;
+
+/** Selector words of an interactive surface, whose transition UX-MOT-01 times. */
+const INTERACTIVE_SURFACE_RE = /(?:modal|dialog|drawer|sheet|detail|popover|overlay)/i;
+
+/** Names of ambient loops (a loading shimmer, a spinner), which may run longer than a surface transition. */
+const AMBIENT_LOOP_RE = /(?:splash|breath|pulse|spin|shimmer|skeleton|wave)/i;
+
+/** A CSS time read whole (`480ms`, `0.4s`, `.2s`): the lookbehind keeps `2s` from matching inside `0.2s`. */
+const CSS_TIME_RE = /(?<![\w.])(\d*\.?\d+)(ms|s)\b/i;
+
+/**
+ * True when a duration in the text is above 350ms. A `transition` or `animation` value lists one item
+ * per comma; in each item the first time is the duration and a second one is the delay, which is not read.
+ */
+function hasSlowDuration(text: string): boolean {
+  if (/^\s*(?:transition|animation)-delay\b/i.test(text)) return false;
+  // Easing functions hold commas of their own (`cubic-bezier(0.4, 0, 0.2, 1)`): drop them before splitting.
+  for (const item of text.replace(/\([^()]*\)/g, "").split(",")) {
+    const match = item.match(CSS_TIME_RE);
+    if (match === null) continue;
+    const value = Number.parseFloat(match[1]);
+    const ms = match[2].toLowerCase() === "ms" ? value : value * 1000;
+    if (ms > 350) return true;
+  }
+  return false;
+}
+
+/** The UX-MOT-01 finding at one line of a file. */
+function slowSurfaceFinding(file: ParsedFile, line: number): Finding {
+  return {
+    ruleId: "UX-MOT-01",
+    severity: "warn",
+    category: "motion",
+    file: file.displayPath,
+    line,
+    message: "Modal/detail/overlay transition exceeds 350ms (feels sluggish).",
+    fix: "Keep UI surface transitions within 180-240ms (Doherty threshold).",
+  };
+}
+
+/** A rule body without its nested `{ ... }` blocks: the rule's own declarations. */
+function ownDeclarations(body: string): string {
+  let text = body;
+  let previous = "";
+  while (text !== previous) {
+    previous = text;
+    text = text.replace(/[^;{}]*\{[^{}]*\}/g, "");
+  }
+  return text;
+}
+
+/**
+ * UX-MOT-01 for parsed CSS: a surface rule, or a `clip-path` transition, whose own transition or animation
+ * runs longer than 350ms, whichever lines of the rule the selector and the duration sit on.
+ */
+function auditSlowSurfaceRule(file: ParsedFile, rule: CssRule, findings: Finding[]): void {
+  if (AMBIENT_LOOP_RE.test(rule.header)) return;
+  const isSurfaceRule = INTERACTIVE_SURFACE_RE.test(rule.header);
+  for (const declaration of ownDeclarations(rule.body).split(";")) {
+    if (!/^\s*(?:transition|animation)\b/i.test(declaration)) continue;
+    if (!isSurfaceRule && !/clip-path/i.test(declaration)) continue;
+    if (AMBIENT_LOOP_RE.test(declaration) || !hasSlowDuration(declaration)) continue;
+    findings.push(slowSurfaceFinding(file, rule.line));
+    return;
+  }
+}
+
 /** UX-MOT-01 / 02 / 04: sluggish surface transitions, scale(0) entrances, and `all`/layout-property transitions. */
 function auditMotionLine(file: ParsedFile, line: string, lineNo: number, findings: Finding[]): void {
-  const isInteractiveSurface = /(?:modal|dialog|drawer|sheet|detail|popover|overlay|clip-path)/i.test(line);
-  const isAmbientLoop = /(?:splash|breath|pulse|spin|shimmer|skeleton|wave)/i.test(line);
-  if (isInteractiveSurface && !isAmbientLoop) {
-    const msMatch = line.match(/\b(\d{3,4})ms\b/i);
-    const secMatch = line.match(/\b(?:0\.([4-9]\d?)|([1-9](?:\.\d+)?))s\b/i);
-    const isSlowMs = msMatch !== null && Number.parseInt(msMatch[1], 10) > 350;
-    if (isSlowMs || secMatch !== null) {
-      findings.push({
-        ruleId: "UX-MOT-01",
-        severity: "warn",
-        category: "motion",
-        file: file.displayPath,
-        line: lineNo,
-        message: "Modal/detail/overlay transition exceeds 350ms (feels sluggish).",
-        fix: "Keep UI surface transitions within 180-240ms (Doherty threshold).",
-      });
-    }
+  // A stylesheet or a <style> block is timed per rule (auditSlowSurfaceRule); other files have no parsed CSS rules.
+  const isTimedPerLine = !file.isStyleOnly && !file.isHtmlLike;
+  const isInteractiveSurface = INTERACTIVE_SURFACE_RE.test(line) || /clip-path/i.test(line);
+  if (isTimedPerLine && isInteractiveSurface && !AMBIENT_LOOP_RE.test(line) && hasSlowDuration(line)) {
+    findings.push(slowSurfaceFinding(file, lineNo));
   }
 
   // scale(0) is a warn: tiny SVG dot blooms can be intentional.
@@ -1452,7 +1515,9 @@ function auditMotionLine(file: ParsedFile, line: string, lineNo: number, finding
 
   if (
     /\btransition\s*:\s*all\b/i.test(line) ||
-    /\btransition(?:-property)?\s*:[^;]*\b(?:width|height|top|left|right|bottom|margin|padding)\b/i.test(line)
+    /\btransition(?:-property)?\s*:[^;]*\b(?:width|height|top|left|right|bottom|margin|padding|grid-template-columns)\b/i.test(
+      line,
+    )
   ) {
     findings.push({
       ruleId: "UX-MOT-04",
@@ -1460,7 +1525,7 @@ function auditMotionLine(file: ParsedFile, line: string, lineNo: number, finding
       category: "motion",
       file: file.displayPath,
       line: lineNo,
-      message: "CSS transitions `all` or layout properties (width/height/top/left/margin/padding).",
+      message: "CSS transitions `all` or layout properties (width/height/top/left/margin/padding/grid-template-columns).",
       fix: "Transition compositor-only properties (transform, opacity, clip-path) or explicit visual properties.",
     });
   }
