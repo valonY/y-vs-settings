@@ -43,8 +43,8 @@ An item is one piece of work, or one fact about it. It belongs to one project an
 
 | Kind | What it is | Evidence it needs |
 |---|---|---|
-| `done` | Work finished in the window | A commit; or a session whose closing reply reports the result, with no later prompt that reopens it |
-| `in_progress` | Work started and not finished | A prompt or an edit without the evidence above, or a last reply that leaves work open |
+| `done` | Work finished in the window | A commit, or a session whose closing reply reports the result; in both cases no later prompt reopens the work and no later reply leaves it open |
+| `in_progress` | Work started and not finished | A prompt or an edit without the evidence above, or a last reply that leaves work open, also when part of the work is committed: the summary then names what the commits finished |
 | `problem` | Something that went wrong or cost time | The turns that show it; `detail` says how it was solved or worked around |
 | `blocker` | Something that still stops work | The turns that show it; `detail` says what would unblock it |
 | `outlook` | A next step | A session names it, or it follows directly from an `in_progress` or `blocker` item |
