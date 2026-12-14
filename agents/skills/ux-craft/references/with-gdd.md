@@ -21,7 +21,7 @@ Read this when a UI work item runs under `/gdd`: the user started it with `/gdd`
 | Done-condition | Proof | How |
 | :--- | :--- | :--- |
 | A behaviour: what the user does and the result they see (filter, sort, open a record, submit a form, press Back, reach a state) | `test` | One end-to-end test of the job at the page, the entry its user uses. It finds elements by role and accessible name, which the Brief and the approved preview fix before the markup exists. A test that already proves the job is reused, not written again |
-| A reading job: what the user finds, compares or decides from the page without acting on it (the trade that needs attention, the same field across records, the cause of an exception) | `check` | The reading jobs of `runtime-verification.md` §5: work out the expected answer from the sample data first, then read it off the screenshot |
+| A reading job: what the user finds, compares or decides from the page without acting on it (the record that needs attention, the same field across records, the cause of an exception) | `check` | The reading jobs of `runtime-verification.md` §5: work out the expected answer from the sample data first, then read it off the screenshot |
 | What a rebuild keeps (`guard`) | `check` | Every Reference Inventory item marked kept, changed or missed (`runtime-verification.md` §4, step 6), with none missed |
 | The look, the hierarchy and accessibility: one `(implied)` done-condition for the changed views | `check` | The static audit (SKILL.md Section 5), the runtime evaluation and the screenshot review (Section 6) leave no error and no open P0 or P1 finding |
 | A gain the view map names | `check` | Marked delivered on the finished page, with the screenshot that shows it |

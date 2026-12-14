@@ -39,7 +39,7 @@ Rewriting `border: 1px solid` as `box-shadow: 0 0 0 1px rgba(..., 0.13)` or `0 0
      | Invalid | `--surface-danger-well` | `--shadow-well-error` | Value in `--ink-1`; the message sits below the field |
      | Invalid, in focus | `--surface-field` (dark: `--surface-well-focus`) | `--shadow-well-error-focus` (the error shadow with a stronger glow) | Unchanged; the field being edited stands out among other invalid ones |
      | Read-only | None | None | Value in `--ink-1`, read as text at the field's height, with no inline padding; still focusable and selectable |
-     | Disabled | `--surface-well`, flat | None | `--ink-3`; `cursor: not-allowed`; the reason nearby when it is not obvious |
+     | Disabled | `--surface-well`, flat | None | `--ink-disabled` (`states-accessibility-and-detox.md` §4); `cursor: not-allowed`; the reason nearby when it is not obvious |
 
    - **No nesting inside cards**: Inside a primary surface, separate regions with **spacing rhythm and very light surface tint differences**. Avoid another bordered white card inside the card.
 4. **Single-owner focus and error states (no double rings)**:
@@ -138,6 +138,7 @@ The default baseline below uses "cool porcelain white + jade green accent (light
   --ink-1: #11151C;
   --ink-2: #4A5362;
   --ink-3: #5D6676;
+  --ink-disabled: color-mix(in srgb, var(--ink-1) 40%, transparent); /* disabled text and icons only */
   --brand: #0B7A56;
   --brand-top: #10946A;
   --brand-hover-top: #13A376;
@@ -220,6 +221,7 @@ The default baseline below uses "cool porcelain white + jade green accent (light
   --ink-1: #F2F4F8;
   --ink-2: #B4BCCB;
   --ink-3: #959FB2;
+  --ink-disabled: color-mix(in srgb, var(--ink-1) 40%, transparent);
   --brand: #1FC48F;
   --brand-top: #32D9A3;
   --brand-hover-top: #46E3B0;
@@ -236,6 +238,7 @@ The default baseline below uses "cool porcelain white + jade green accent (light
 ### 3.1 Tailwind CSS v4 cascade layers and `@utility` rules
 1. **Wrap global resets and the default `:focus-visible` in `@layer base { ... }`**: Tailwind v4 puts utilities (`outline-none`, `focus-visible:*`) in `@layer utilities`. Any **unlayered** style always beats `@layer utilities`, so `<input className="outline-none">` stops working and you get red-blue double rings or a visible seam line in the middle.
 2. **Custom shadow classes used with `data-[state=active]:*` / `hover:*` variants must be registered with `@utility`** (or styled through semantic attribute selectors such as `[data-slot="tab-trigger"][data-state="active"]`). Never put a plain CSS class after a Tailwind variant prefix: Tailwind v4 drops it silently with no error.
+3. **Import a library's stylesheet into a layer**: `@import "react-grid-layout/css/styles.css" layer(base);`. Imported unlayered, it beats every rule the app writes in `@layer components` and every utility, so the app's restyle of the library's classes does nothing, and nothing reports it.
 
 ---
 

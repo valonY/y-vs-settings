@@ -44,7 +44,7 @@ Whether the page behind stays usable is a separate choice from the drawer itself
 
 ### 2.3 Size and placement
 
-- **Width** follows the content: about 400–480px for a form, 560–720px for a detail view, never more than about 60% of the viewport on desktop, so the page stays in view. Full height, anchored to the right edge (the left edge in right-to-left layouts).
+- **Width** follows the content: about 400–480px for a form, 560–720px for a detail view, never more than about 60% of the viewport on desktop, so the page stays in view. A drawer's body never scrolls sideways: its content is laid out for the drawer's width. A list to pick from shows one record per row, the name with its secondary fields under it and the row's action at the trailing edge; a table that needs more columns than the drawer holds opens in the full-view overlay or on a page (Section 1). Full height, anchored to the right edge (the left edge in right-to-left layouts).
 - **Resizable** detail and inspector drawers have a left-edge `role="separator"` handle with a keyboard alternative and a measured minimum width, and the chosen width persists.
 - **Below 768px** a drawer becomes a full-screen sheet: the close control turns into Back, the footer stays above the on-screen keyboard and the safe area (`interactive-widget=resizes-content`, `env(safe-area-inset-bottom)`).
 - **Fixed bars**: the drawer sits above a fixed dock or bottom bar, and toasts sit above the drawer.
@@ -91,7 +91,7 @@ Whether the page behind stays usable is a separate choice from the drawer itself
 Run all of them in the browser for every overlay the page has:
 
 - Open a record's details from a table row: the row stays visible and highlighted; move to the next record without closing; Escape closes and focus returns to the row.
-- Open an edit drawer, scroll a long form: the header and footer stay in place and only the body scrolls. Change a field and press Escape, then click the scrim: each time you are asked before your change is lost.
+- Open an edit drawer, scroll a long form: the header and footer stay in place and only the body scrolls. No drawer scrolls sideways, and each row's action in a drawer's list is in view. Change a field and press Escape, then click the scrim: each time you are asked before your change is lost.
 - Tab through a modal drawer or modal: focus never reaches the page behind.
 - Open a drawer from the page and press Back: it closes. Copy an open drawer's URL into a new tab: the same drawer opens, and its close button closes it without leaving the page.
 - Start a delete: the confirmation names the object and the count, focus starts on Cancel, and Escape cancels.

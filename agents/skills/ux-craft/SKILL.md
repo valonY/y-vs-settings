@@ -51,8 +51,8 @@ Before coding, save the Brief (with any Reference Inventory and maps) as `ux-bri
 
 1. **Art Direction, Visual Hierarchy & Spatial Restraint**
    - Scale ambition to the surface mode: **Operate** (apps, setup flows, tools, consoles) wins through precision, calm monochrome restraint (~60/30/10), low friction and user control: people choose what they see, and it stays; **Persuade/Experience** earns bolder composition.
-   - **Command Hierarchy**: group actions by the object they act on and place them beside it; one filled primary per region; rarely used actions go in a menu with a text label; chrome above the content takes one row on desktop, two below 1024px (`visual-hierarchy-and-layout.md` §7).
-   - **Information Hierarchy** (Operate): what a job reads together to decide is in view together before any scroll, click or setup; space no job uses goes to data, type tiers kept (`visual-hierarchy-and-layout.md` §7, `data-dense-operate.md` §2).
+   - **Command Hierarchy**: group actions by the object they act on and place them beside it; one filled primary per region; rarely used actions go in a menu with a text label; one row of chrome on desktop, the app bar, which holds only what every page shares (page actions sit in card headers); two below 1024px (`visual-hierarchy-and-layout.md` §7).
+   - **Information Hierarchy** (Operate): what a job reads together to decide is in view together before any scroll, click or setup; space no job uses goes to data (no shell or page `max-width`, no stretched fields), type tiers kept (`visual-hierarchy-and-layout.md` §7, `data-dense-operate.md` §2).
    - Build 4 tiers with **weight + ink value before oversized text**.
    - Lock spacing to 4/8px with **non-uniform breathing** (outer >= 2–3× inner); by default no decorative eyebrows above headings.
    - **Navigation**: sections sit in a sticky top nav bar; a left sidebar is only a second level under it and collapses to a labelled icon rail (`visual-hierarchy-and-layout.md` §8).
@@ -101,7 +101,7 @@ Files are in `${CLAUDE_SKILL_DIR}/references/`.
 | npm libraries (shadcn/ui, Radix, motion, gsap, lenis, WebGL), dependency gate, performance guardrails | `library-selection.md` |
 | `aria-*` widget matrix, roving `tabIndex`, `dataset` contract, Tailwind v4 focus ownership, states, feedback timing, discoverability, locale, WCAG 2.2, L0 | `states-accessibility-and-detox.md` |
 | Data tables, lists, logs: column chooser, resize with minimum widths, filter, sort, empty values, saved views | `data-dense-operate.md` |
-| Pages of cards or panels the user arranges (GridStack feel): header drag, gravity, resize, expand overlay, saved layouts | `workspace-layout.md` |
+| On an Operate surface, every page with two or more cards (GridStack feel): header drag, gravity, resize, fold, expand overlay, saved layouts | `workspace-layout.md` |
 | Drawers, modals, popovers and confirmations: which surface, anatomy, focus, unsaved changes, mobile | `overlays-drawer-and-modal.md` |
 | Static HTML preview before the SPA; SPA tiers (Lite, Pro), stack, folders, state homes, scroll areas | `static-preview.md`, `spa-architecture.md` |
 | SwiftUI, React Native, Flutter mapping and a `triggerHaptic` wrapper | `native-and-cross-platform.md` |
