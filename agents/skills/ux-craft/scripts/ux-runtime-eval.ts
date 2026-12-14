@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 // Runtime UX capture/snapshot/DOM evaluator for the ux-craft skill.
-// Evaluates structured JSON captured from ego-browser (page.snapshot() + page.screenshot() +
-// page.evaluate() DOM/WCAG metrics) and optionally emits the standard browser-side collector snippet.
+// Evaluates structured JSON captured in a browser session (ego-browser page.snapshot() + page.screenshot() +
+// page.evaluate() DOM/WCAG metrics, or the same collector run through another browser tool's JavaScript runner) and optionally emits the standard browser-side collector snippet.
 // Read-only: writes no files and uses zero third-party dependencies.
-// Runs on Bun and on Node 24+ (uses only type-strippable TypeScript syntax).
+// Written in TypeScript; runs on Bun only.
 //
 // Usage:
 //   bun ux-runtime-eval.ts --collector
@@ -100,6 +100,58 @@ interface DarkLuminanceSample {
   sheetDelta: number | null;
 }
 
+/** A wide container that hides its own horizontal overflow with `overflow-x: hidden | clip`. */
+interface ClippedOverflowSample {
+  selector: string;
+  scrollWidth: number;
+  clientWidth: number;
+}
+
+/** Page chrome above the first content surface: where that content starts and the visible controls above it. */
+interface ChromeSample {
+  /** Document-relative top, in CSS pixels, of the first `[data-slot=sheet|card]` (or `main`). */
+  contentTop: number;
+  /** Document-relative top of the topmost data row of a table or grid, leaving out rows their panel clips, rows off to the side of the viewport and empty-state or skeleton rows: the card's own title, toolbar and header row lie between `contentTop` and it. Null or absent when no such row shows. */
+  firstRowTop?: number | null;
+  /** Data rows whose whole height shows in the viewport and inside every clipping ancestor. Null when the page has no data row; 0 when it has some and none is whole in view. Absent in a capture from an older collector. */
+  rowsInView?: number | null;
+  /** Tables or grids that hold at least one of those rows. */
+  tablesInView?: number;
+  /** Accessible names of the visible controls that end above `contentTop`. */
+  controlsAbove: string[];
+  /** Rows those controls form; controls whose vertical spans overlap share a row; a `tablist` is not counted. */
+  rows: number;
+  /** Wrapping flex containers whose controls above the content sit on more than one line. */
+  wrapped: string[];
+}
+
+/** A region (header, toolbar, card, dialog, row...) holding more than one filled text button. */
+interface FilledRegionSample {
+  region: string;
+  buttons: string[];
+}
+
+/** The top nav bar, as the collector found it (RT-NAV-03, RT-NAV-04). */
+interface TopNavSample {
+  topNav: string;
+  /** Sticky or fixed itself or through an ancestor, or in an app shell where only an inner area scrolls. */
+  pinned: boolean;
+}
+
+/** A panel docked at the left edge, as the collector found it (RT-NAV-01, RT-NAV-02). */
+interface SidebarSample {
+  sidebar: string;
+  width: number;
+  /** True when the panel is 96px wide or narrower: the collapsed icon rail. */
+  collapsed: boolean;
+  /** A button with `aria-expanded` whose `aria-controls` names the panel, a wrapper around it, or a full-height part of it. */
+  hasToggle: boolean;
+  /** The panel or the `nav` inside it has `aria-label` or `aria-labelledby`. */
+  labelled: boolean;
+  /** Links and buttons of the collapsed rail with no accessible name. */
+  unnamedItems: string[];
+}
+
 /** Rendered DOM/WCAG metrics collected inside `page.evaluate()` for a single viewport/theme state. */
 interface RuntimeStateCapture {
   name: string;
@@ -122,12 +174,23 @@ interface RuntimeStateCapture {
   domA11yViolations?: DomA11ySample[];
   motionChecks?: MotionCheckSample[];
   darkLuminance?: DarkLuminanceSample | null;
+  clippedOverflow?: ClippedOverflowSample[];
+  chrome?: ChromeSample | null;
+  filledRegions?: FilledRegionSample[];
+  /** Whether the browser supports `corner-shape`; RT-SHP-01 runs only when true. */
+  cornerShapeSupported?: boolean;
+  /** Visible rounded elements (true circles excluded) with a rounded corner that is not squircle. */
+  nonSquircleCorners?: string[];
+  /** Left sidebars on a viewport at least 768px wide. */
+  sidebars?: SidebarSample[];
+  /** The top nav bar, or null when the page has none. */
+  topNav?: TopNavSample | null;
   focusVisibleTested?: boolean;
   focusObscured?: boolean;
   consoleErrors?: string[];
 }
 
-/** Top-level runtime capture bundle exported from an ego-browser session. */
+/** Top-level runtime capture bundle exported from a browser session (ego-browser or another browser tool). */
 interface RuntimeCaptureBundle {
   url: string;
   capturedAt?: string;
@@ -154,6 +217,8 @@ interface RuntimeReport {
   findings: RuntimeFinding[];
   /** Checks that had no input in this capture, so their silence is not a pass. */
   notChecked: string[];
+  /** Chrome height and controls above the first content, per state: facts for the Section 6 review, not a verdict. */
+  chrome: { state: string; viewportHeight: number; contentTop: number; firstRowTop: number | null; rowsInView: number | null; tablesInView: number | null; rows: number; controlsAbove: string[] }[];
 }
 
 /** What one state's rule-family checks read and where they write. */
@@ -189,7 +254,7 @@ const MOBILE_MAX_VIEWPORT_PX = 768;
 const OVERFLOW_TOLERANCE_PX = 1;
 
 /**
- * Browser-side collector snippet designed to be invoked inside ego-browser `page.evaluate()`.
+ * Browser-side collector snippet, invoked inside ego-browser `page.evaluate()` or another browser tool's JavaScript runner.
  * Every computed colour (rgb, oklch, oklab, color-mix, color()) is converted to sRGB through a 1x1 canvas
  * before contrast, overlay and dark-canvas checks. Local functions are intentional: the snippet must be
  * self-contained source text.
@@ -287,6 +352,34 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
     const rect = el.getBoundingClientRect();
     return rect.width > 0.5 && rect.height > 0.5;
   }
+  // A body row that says "no data" or "loading" in place of a record: one cell spanning the columns, or no text at all (a skeleton).
+  function isPlaceholderRow(row) {
+    const cells = row.querySelectorAll("td, th, [role='cell'], [role='gridcell']");
+    if (cells.length === 1 && Number(cells[0].getAttribute("colspan") || cells[0].getAttribute("aria-colspan")) > 1) return true;
+    return (row.textContent || "").trim() === "";
+  }
+  // The box, in viewport coordinates, that the clipping ancestors of an element let show; unbounded on a side where none clips.
+  // The body element is left out: its overflow usually applies to the viewport, which the caller checks on its own.
+  function clipBox(el) {
+    let top = -Infinity;
+    let bottom = Infinity;
+    let left = -Infinity;
+    let right = Infinity;
+    for (let cur = el; cur && cur !== document.body && cur !== document.documentElement; cur = cur.parentElement) {
+      const cs = getComputedStyle(cur);
+      if (cs.overflowY === "visible" && cs.overflowX === "visible") continue;
+      const box = cur.getBoundingClientRect();
+      if (cs.overflowY !== "visible") {
+        top = Math.max(top, box.top + cur.clientTop);
+        bottom = Math.min(bottom, box.top + cur.clientTop + cur.clientHeight);
+      }
+      if (cs.overflowX !== "visible") {
+        left = Math.max(left, box.left + cur.clientLeft);
+        right = Math.min(right, box.left + cur.clientLeft + cur.clientWidth);
+      }
+    }
+    return { top, bottom, left, right };
+  }
   function effectiveHitSize(el) {
     const rect = el.getBoundingClientRect();
     let hitW = rect.width;
@@ -298,6 +391,19 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
         const ph = Number.parseFloat(ps.height) || Number.parseFloat(ps.minHeight) || 0;
         if (pw > hitW) hitW = pw;
         if (ph > hitH) hitH = ph;
+      }
+    }
+    // A label that activates the control is part of its target (WCAG 2.5.8): a wrapping label,
+    // or one beside the control on the same row; a label above or below it does not widen the row.
+    for (const label of el.labels || []) {
+      if (!isVisible(label)) continue;
+      const lr = label.getBoundingClientRect();
+      if (label.contains(el)) {
+        if (lr.width > hitW) hitW = lr.width;
+        if (lr.height > hitH) hitH = lr.height;
+      } else if (lr.top < rect.bottom && lr.bottom > rect.top) {
+        hitW = Math.max(hitW, Math.max(rect.right, lr.right) - Math.min(rect.left, lr.left));
+        hitH = Math.max(hitH, Math.max(rect.bottom, lr.bottom) - Math.min(rect.top, lr.top));
       }
     }
     return { width: Math.round(hitW), height: Math.round(hitH) };
@@ -314,6 +420,29 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
       parts.push((pseudo ? shared.concat([st.width, st.height]) : shared.concat([st.fontWeight])).join("|"));
     }
     return parts.join("#");
+  }
+  // Nearest row-direction wrapping flex container within three levels above a control, or null.
+  function wrappingFlexAncestor(el) {
+    let cur = el.parentElement;
+    for (let depth = 0; cur && depth < 3; depth++, cur = cur.parentElement) {
+      const st = getComputedStyle(cur);
+      if ((st.display === "flex" || st.display === "inline-flex") && st.flexWrap !== "nowrap" && st.flexDirection.startsWith("row")) return cur;
+    }
+    return null;
+  }
+  // A visible text button with its own fill (colour or gradient) that stands out from what is behind it.
+  // Toggles, tabs and menu items are skipped; their filled state marks selection, not a primary action.
+  function isFilledButton(el) {
+    if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 1 || r.height <= 1 || r.right <= 0 || r.left >= window.innerWidth) return false;
+    if (!(el.textContent || el.value || "").trim()) return false;
+    if (el.matches("[aria-pressed='true'], [aria-selected='true'], [aria-checked='true'], [aria-current]:not([aria-current='false']), [role='tab'], [role='radio'], [role='switch'], [role='option']")) return false;
+    if (el.closest("[role='tablist'], [role='radiogroup'], [role='listbox'], [role='menu']")) return false;
+    const st = getComputedStyle(el);
+    const own = toRgba(st.backgroundColor);
+    if (!((own && own.a > 0.5) || gradientFallback(st.backgroundImage)) || !el.parentElement) return false;
+    return contrastRatio(effectiveBg(el), effectiveBg(el.parentElement)) >= 1.5;
   }
   function describeEl(el) {
     const id = el.id ? "#" + el.id : "";
@@ -336,7 +465,16 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
 
   // Dark when the page says so (data-theme, Tailwind/shadcn .dark) or when the surface behind the content is dark.
   const rootEl = document.documentElement;
-  const sheetEl = document.querySelector("[data-slot='sheet'], [data-slot='card'], main > section");
+  // Main surface: the first opaque match, trying sheet, then card, then main > section. One joined
+  // selector would return the earliest element in document order, often a transparent toolbar.
+  let sheetEl = null;
+  for (const sel of ["[data-slot='sheet']", "[data-slot='card']", "main > section"]) {
+    sheetEl = Array.from(document.querySelectorAll(sel)).find((el) => {
+      const bg = toRgba(getComputedStyle(el).backgroundColor);
+      return bg && bg.a > 0.5;
+    }) || null;
+    if (sheetEl) break;
+  }
   const canvasEl = sheetEl && sheetEl.parentElement ? sheetEl.parentElement : document.querySelector("main") || document.body;
   const canvasBg = effectiveBg(canvasEl);
   const isDarkTheme =
@@ -554,6 +692,216 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
     }
   }
 
+  // Wide containers hiding their own horizontal overflow: clipping hides the content that does not fit
+  // instead of fitting it, and also hides it from the page-level overflow check. Ellipsis text is excluded.
+  const clippedOverflow = [];
+  for (const el of allEls) {
+    const st = getComputedStyle(el);
+    if (st.overflowX !== "hidden" && st.overflowX !== "clip") continue;
+    if (st.textOverflow === "ellipsis" || el.clientWidth < window.innerWidth * 0.5) continue;
+    if (el.scrollWidth > el.clientWidth + 1) {
+      clippedOverflow.push({ selector: describeEl(el), scrollWidth: el.scrollWidth, clientWidth: el.clientWidth });
+    }
+  }
+
+  // Continuous corners: every rounded corner of a visible element must be squircle (superellipse(2)).
+  // True circles (square box, radius at least half its side) are skipped; they stay round.
+  const cornerShapeSupported = typeof CSS !== "undefined" && CSS.supports("corner-shape", "squircle");
+  const nonSquircleCorners = [];
+  const cornerProps = [
+    ["border-top-left-radius", "corner-top-left-shape"],
+    ["border-top-right-radius", "corner-top-right-shape"],
+    ["border-bottom-right-radius", "corner-bottom-right-shape"],
+    ["border-bottom-left-radius", "corner-bottom-left-shape"],
+  ];
+  for (const el of cornerShapeSupported ? allEls : []) {
+    const box = el.getBoundingClientRect();
+    if (box.width < 8 || box.height < 8) continue;
+    const st = getComputedStyle(el);
+    const side = Math.min(box.width, box.height);
+    let minRadius = Infinity;
+    let hasRoundCorner = false;
+    for (const [radiusProp, shapeProp] of cornerProps) {
+      const raw = st.getPropertyValue(radiusProp).trim();
+      const radius = raw.endsWith("%") ? (parseFloat(raw) / 100) * side : parseFloat(raw) || 0;
+      if (radius <= 0) continue;
+      minRadius = Math.min(minRadius, radius);
+      const shape = st.getPropertyValue(shapeProp).trim();
+      if (shape !== "squircle" && shape !== "superellipse(2)") hasRoundCorner = true;
+    }
+    if (!hasRoundCorner) continue;
+    if (Math.abs(box.width - box.height) <= 1 && minRadius >= side / 2 - 1) continue;
+    nonSquircleCorners.push(describeEl(el));
+    if (nonSquircleCorners.length >= 20) break;
+  }
+
+  // Left sidebar: a visible panel docked at the left edge, at least half the viewport tall, on a viewport
+  // at least 768px wide. It needs a toggle with aria-expanded and aria-controls, a labelled landmark, and
+  // an accessible name on every item while it is collapsed to the icon rail (96px wide or less).
+  const sidebars = [];
+  const sideEls = window.innerWidth >= 768 ? Array.from(document.querySelectorAll("aside, nav, [role='navigation'], [data-slot='sidebar']")) : [];
+  const sideRoots = [];
+  for (const el of sideEls) {
+    if (!isVisible(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.left > 8 || r.width < 40 || r.width > window.innerWidth * 0.4 || r.height < window.innerHeight * 0.5) continue;
+    if (sideRoots.some((root) => root.contains(el))) continue;
+    sideRoots.push(el);
+  }
+  const sideToggles = Array.from(document.querySelectorAll("button[aria-expanded][aria-controls], [role='button'][aria-expanded][aria-controls]"));
+  for (const side of sideRoots) {
+    const sideBox = side.getBoundingClientRect();
+    let hasToggle = false;
+    for (const btn of sideToggles) {
+      for (const id of (btn.getAttribute("aria-controls") || "").split(" ")) {
+        const target = id ? document.getElementById(id) : null;
+        if (!target) continue;
+        if (target === side || target.contains(side)) hasToggle = true;
+        else if (side.contains(target) && target.getBoundingClientRect().height >= sideBox.height * 0.8) hasToggle = true;
+      }
+    }
+    const navEl = side.matches("nav, [role='navigation']") ? side : side.querySelector("nav, [role='navigation']");
+    const labelled = [side, navEl].some((el) => !!el && (el.hasAttribute("aria-label") || el.hasAttribute("aria-labelledby")));
+    const width = Math.round(sideBox.width);
+    const collapsed = width <= 96;
+    const unnamedItems = [];
+    for (const item of collapsed ? Array.from(side.querySelectorAll("a[href], button, [role='link'], [role='menuitem']")) : []) {
+      if (!isVisible(item)) continue;
+      const named = (item.getAttribute("aria-label") || "").trim() || item.getAttribute("aria-labelledby") || (item.textContent || "").trim();
+      if (!named) unnamedItems.push(describeEl(item));
+    }
+    sidebars.push({ sidebar: describeEl(side), width, collapsed, hasToggle, labelled, unnamedItems: unnamedItems.slice(0, 10) });
+  }
+
+  // Top nav bar: the first header, banner or nav at the top edge, at least 60% of the viewport wide and at most
+  // 160px tall, that is or holds a navigation landmark with at least two links or buttons. It is pinned when it or
+  // an ancestor is sticky or fixed, or when neither the document nor any scrolling ancestor carries it away.
+  let topNavEl = null;
+  for (const el of Array.from(document.querySelectorAll("header, [role='banner'], nav, [role='navigation']"))) {
+    if (!isVisible(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.top > 8 || r.bottom <= 0 || r.width < window.innerWidth * 0.6 || r.height > 160) continue;
+    const navInside = el.matches("nav, [role='navigation']") ? el : el.querySelector("nav, [role='navigation']");
+    if (!navInside || navInside.querySelectorAll("a[href], button").length < 2) continue;
+    topNavEl = el;
+    break;
+  }
+  let topNavPinned = false;
+  let topNavScrollsAway = false;
+  for (let cur = topNavEl; cur && cur !== document.documentElement; cur = cur.parentElement) {
+    const cs = getComputedStyle(cur);
+    if (cs.position === "sticky" || cs.position === "fixed") {
+      topNavPinned = true;
+      break;
+    }
+    if (cur !== topNavEl && (cs.overflowY === "auto" || cs.overflowY === "scroll") && cur.scrollHeight > cur.clientHeight + 1) {
+      topNavScrollsAway = true;
+      break;
+    }
+  }
+  if (topNavEl && !topNavPinned && !topNavScrollsAway && document.documentElement.scrollHeight <= window.innerHeight + 1) topNavPinned = true;
+  const topNav = topNavEl ? { topNav: describeEl(topNavEl), pinned: topNavPinned } : null;
+
+  // Chrome above the first content: where the first sheet/card (else main) starts, and the visible controls above it.
+  const contentEls = Array.from(document.querySelectorAll("[data-slot='sheet'], [data-slot='card']")).filter((el) => el.getBoundingClientRect().height > 0);
+  const mainEl = document.querySelector("main");
+  const anchors = contentEls.length > 0 ? contentEls : mainEl ? [mainEl] : [];
+  let chrome = null;
+  if (anchors.length > 0) {
+    let contentTop = Infinity;
+    for (const el of anchors) contentTop = Math.min(contentTop, el.getBoundingClientRect().top + window.scrollY);
+    const controlsAbove = [];
+    const rowBands = [];
+    const wrapGroups = new Map();
+    for (const el of document.querySelectorAll("button, a[href], input, select, [role='button'], [role='tab'], [role='menuitem']")) {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1 || r.right <= 0 || r.bottom + window.scrollY <= 0) continue;
+      if (r.bottom + window.scrollY > contentTop + 1) continue;
+      const label = el.getAttribute("aria-label") || el.textContent || el.getAttribute("placeholder") || describeEl(el);
+      controlsAbove.push(label.trim().replace(/\\s+/g, " ").slice(0, 40));
+      // A tab bar switches the content below it; it is navigation of that content, not a chrome row.
+      const band = rowBands.find((x) => r.top < x.bottom - 4 && r.bottom > x.top + 4);
+      if (el.closest("[role='tablist']")) {
+        // counted in controlsAbove only
+      } else if (band) {
+        band.top = Math.min(band.top, r.top);
+        band.bottom = Math.max(band.bottom, r.bottom);
+      } else {
+        rowBands.push({ top: r.top, bottom: r.bottom });
+      }
+      const wrapper = wrappingFlexAncestor(el);
+      if (wrapper) {
+        if (!wrapGroups.has(wrapper)) wrapGroups.set(wrapper, []);
+        wrapGroups.get(wrapper).push(r);
+      }
+    }
+    const wrapped = [];
+    for (const [wrapper, rects] of wrapGroups) {
+      const tops = rects.map((x) => x.top);
+      const minHeight = Math.min(...rects.map((x) => x.height));
+      if (Math.max(...tops) - Math.min(...tops) > minHeight / 2) wrapped.push(describeEl(wrapper));
+    }
+    // Data rows: body rows of a table or grid that hold a record. The first one is the topmost on the page, not the first in the DOM
+    // (panels can be rearranged), and never a row scrolled up out of its panel or under its table's sticky header.
+    // A row is in view when its whole height shows inside the viewport and every scrolling ancestor.
+    let firstRowTop = null;
+    let rowsInView = 0;
+    let hasDataRows = false;
+    const tablesInView = new Set();
+    const headBottoms = new Map();
+    const bands = new Map();
+    for (const row of document.querySelectorAll("thead tr, tbody tr, [role='row']")) {
+      const table = row.closest("table, [role='grid'], [role='treegrid'], [role='table']") || row.parentElement;
+      const r = row.getBoundingClientRect();
+      if (row.closest("thead") || row.querySelector("[role='columnheader']")) {
+        // Sticky is often set on the header cells, so their boxes, not the row's, say where the header shows.
+        for (const cell of row.children) {
+          const box = cell.getBoundingClientRect();
+          if (box.height > 0.5) headBottoms.set(table, Math.max(headBottoms.get(table) ?? -Infinity, box.bottom));
+        }
+        continue;
+      }
+      if (r.height <= 0.5) continue;
+      // Looked for only until one record is found: a page whose body rows are all placeholders has no data rows.
+      if (!hasDataRows && isVisible(row) && !isPlaceholderRow(row)) hasDataRows = true;
+      if (!bands.has(row.parentElement)) bands.set(row.parentElement, clipBox(row.parentElement));
+      const band = bands.get(row.parentElement);
+      // Not shown: scrolled up out of its panel or under the header, clipped below its panel, or off to the side of its panel or of the viewport.
+      // A wide table scrolls sideways, so a row needs only some of its width in sight: the part common to the row, its panel's clip box and the viewport.
+      const shown =
+        r.top >= Math.max(band.top, headBottoms.get(table) ?? -Infinity) - 0.5 &&
+        r.top < band.bottom - 0.5 &&
+        Math.min(r.right, band.right, window.innerWidth) - Math.max(r.left, band.left, 0) > 0.5;
+      if (!shown) continue;
+      const pageTop = Math.round(r.top + window.scrollY);
+      const first = firstRowTop === null || pageTop < firstRowTop;
+      const whole = r.top >= -0.5 && r.bottom <= Math.min(band.bottom, window.innerHeight) + 0.5;
+      if ((!first && !whole) || !isVisible(row) || isPlaceholderRow(row)) continue;
+      if (first) firstRowTop = pageTop;
+      if (whole) {
+        rowsInView += 1;
+        tablesInView.add(table);
+      }
+    }
+    chrome = { contentTop: Math.round(contentTop), firstRowTop, rowsInView: hasDataRows ? rowsInView : null, tablesInView: tablesInView.size, controlsAbove: controlsAbove.slice(0, 40), rows: rowBands.length, wrapped };
+  }
+
+  // Filled text buttons grouped by their nearest region; a split button (a wrapper of exactly two
+  // buttons whose second opens a menu) counts once.
+  const regionSelector = "header, footer, nav, aside, section, dialog, form, tr, li, [role='dialog'], [role='toolbar'], [role='row'], [data-slot='card'], [data-slot='sheet'], [data-slot$='header'], [data-slot$='footer']";
+  const filledByRegion = new Map();
+  for (const el of document.querySelectorAll("button, [role='button'], input[type='submit']")) {
+    if (!isFilledButton(el)) continue;
+    if (el.hasAttribute("aria-haspopup") && el.parentElement && el.parentElement.querySelectorAll("button, [role='button']").length === 2) continue;
+    const region = (el.parentElement && el.parentElement.closest(regionSelector)) || document.body;
+    if (!filledByRegion.has(region)) filledByRegion.set(region, []);
+    filledByRegion.get(region).push((el.textContent || el.value || "").trim().replace(/\\s+/g, " ").slice(0, 30));
+  }
+  const filledRegions = [];
+  for (const [region, buttons] of filledByRegion) {
+    if (buttons.length > 1) filledRegions.push({ region: region === document.body ? "body" : describeEl(region), buttons });
+  }
+
   let darkLuminance = null;
   if (isDarkTheme) {
     const canvasAvg = Math.round((canvasBg.r + canvasBg.g + canvasBg.b) / 3);
@@ -567,6 +915,36 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
     };
   }
 
+  // SC 2.4.11: the focused element is obscured when every sampled point of it inside the viewport is
+  // covered by another element. Left undefined when nothing has focus or the element is outside the viewport.
+  let focusObscured;
+  const focused = document.activeElement;
+  if (focused && focused !== document.body && focused !== document.documentElement) {
+    const fr = focused.getBoundingClientRect();
+    let inside = 0;
+    let covered = 0;
+    for (const x of [fr.left + 2, fr.left + fr.width / 2, fr.right - 2]) {
+      for (const y of [fr.top + 2, fr.top + fr.height / 2, fr.bottom - 2]) {
+        if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) continue;
+        inside += 1;
+        const hit = document.elementFromPoint(x, y);
+        if (hit && hit !== focused && !focused.contains(hit) && !hit.contains(focused)) covered += 1;
+      }
+    }
+    if (inside > 0) focusObscured = covered === inside;
+  }
+
+  // Uncaught errors and unhandled rejections. The first call on a page installs the listeners and reports
+  // nothing (undefined); each later call reports and clears what happened since the call before it.
+  let consoleErrors;
+  if (Array.isArray(window.__uxCraftErrors)) {
+    consoleErrors = window.__uxCraftErrors.splice(0);
+  } else {
+    window.__uxCraftErrors = [];
+    window.addEventListener("error", (e) => window.__uxCraftErrors.push(String(e.message || "Uncaught error").slice(0, 200)));
+    window.addEventListener("unhandledrejection", (e) => window.__uxCraftErrors.push(("Unhandled rejection: " + String(e.reason && e.reason.message ? e.reason.message : e.reason)).slice(0, 200)));
+  }
+
   return {
     theme: isDarkTheme ? "dark" : "light",
     reducedTransparency: document.documentElement.getAttribute("data-reduce-transparency") === "true",
@@ -574,7 +952,9 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
     scrollWidth: document.documentElement.scrollWidth,
     clientWidth: document.documentElement.clientWidth,
     lowContrast: lowContrast.slice(0, 20),
-    smallTargets: smallTargets.slice(0, 30),
+    smallTargets,
+    focusObscured,
+    consoleErrors,
     unlabeledIconButtons: unlabeledIconButtons.slice(0, 20),
     brokenImages: brokenImages.slice(0, 20),
     missingAltImages: missingAltImages.slice(0, 20),
@@ -584,6 +964,13 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
     indistinguishableActiveControls: indistinguishableActiveControls.slice(0, 10),
     domA11yViolations: domA11yViolations.slice(0, 20),
     darkLuminance,
+    clippedOverflow: clippedOverflow.slice(0, 10),
+    chrome,
+    filledRegions: filledRegions.slice(0, 10),
+    cornerShapeSupported,
+    nonSquircleCorners,
+    sidebars,
+    topNav,
   };
 }`;
 
@@ -674,6 +1061,9 @@ function evaluateState(ctx: StateContext): void {
   checkMediaAndMaterials(ctx);
   checkActiveStateAndMotion(ctx);
   checkDarkTheme(ctx);
+  checkCornerShape(ctx);
+  checkCommandHierarchy(ctx);
+  checkNavigation(ctx);
   for (const errMsg of ctx.state.consoleErrors ?? []) {
     ctx.findings.push({
       ruleId: "RT-RUN-01",
@@ -725,20 +1115,21 @@ function checkCaptureCompleteness(ctx: StateContext): void {
       severity: "warn",
       state: name,
       message: "State capture is missing page.snapshot() accessibility tree text.",
-      fix: "Capture and attach await page.snapshot() for semantic verification.",
+      fix: "Attach the page snapshot as snapshotText: await page.snapshot() in ego-browser, or the accessibility tree text of the other browser tool.",
     });
   }
+  // With --skip-screenshot-fs the screenshots exist only in the session, so no path is required; the report asks the agent to confirm it read them.
+  if (ctx.skipScreenshotFs) return;
   if (!state.screenshotPath || state.screenshotPath.trim() === "") {
     findings.push({
       ruleId: "RT-EVID-02",
       severity: "warn",
       state: name,
       message: "State capture has no screenshotPath for visual inspection.",
-      fix: "Save a PNG via await page.screenshot({ path: '/abs/path.png' }) and inspect it.",
+      fix: "Save a PNG via await page.screenshot({ path: '/abs/path.png' }) and inspect it; when the browser returns screenshots only in memory, Read them and pass --skip-screenshot-fs.",
     });
     return;
   }
-  if (ctx.skipScreenshotFs) return;
   // Relative paths are relative to the capture JSON, so the result does not depend on the caller's cwd.
   const absShot = resolve(ctx.captureDir, state.screenshotPath);
   if (!existsSync(absShot) || statSync(absShot).size === 0) {
@@ -763,6 +1154,17 @@ function checkLayoutAndTargets(ctx: StateContext): void {
       message: `Horizontal overflow detected (scrollWidth=${state.scrollWidth}px > clientWidth=${state.clientWidth}px).`,
       fix: "Fix overflowing child widths, add min-width: 0 on flex/grid children, and eliminate unintended horizontal scroll.",
     });
+  }
+  for (const clip of state.clippedOverflow ?? []) {
+    if (clip.scrollWidth > clip.clientWidth + OVERFLOW_TOLERANCE_PX) {
+      findings.push({
+        ruleId: "RT-LAY-02",
+        severity: "warn",
+        state: name,
+        message: `${clip.selector} hides ${clip.scrollWidth - clip.clientWidth}px of horizontal overflow with overflow-x: hidden/clip (scrollWidth=${clip.scrollWidth}px > clientWidth=${clip.clientWidth}px).`,
+        fix: "Find the child wider than this container (often a grid or flex item without min-width: 0 around a wide table) and fit it; clipping hides content and the page-level overflow check.",
+      });
+    }
   }
 
   for (const target of state.smallTargets ?? []) {
@@ -923,7 +1325,14 @@ function checkDarkTheme(ctx: StateContext): void {
       fix: "Lift dark canvas to luminous tinted graphite (#15171E–#191C24, avg >= 20) with clear +5–8% surface elevation steps.",
     });
   }
-  if (lum.sheetDelta !== null && lum.sheetDelta < 8) {
+  // The collector finds the sheet only by [data-slot='sheet'|'card'] or main > section; without one, say so instead of passing.
+  if (lum.sheetDelta === null) {
+    ctx.notChecked.push(
+      `RT-THM-02 not checked (state=${name}): no opaque surface matched [data-slot='sheet'], [data-slot='card'] or main > section`,
+    );
+    return;
+  }
+  if (lum.sheetDelta < 8) {
     findings.push({
       ruleId: "RT-THM-02",
       severity: "warn",
@@ -932,6 +1341,143 @@ function checkDarkTheme(ctx: StateContext): void {
       fix: "Increase elevated dark surface lightness step (e.g. canvas #171A21 -> sheet #21252F -> active thumb #2C3140) + subtle top inner highlight.",
     });
   }
+}
+
+/** RT-SHP-01: every rounded corner is a continuous squircle; reported as not checked without browser support. */
+function checkCornerShape(ctx: StateContext): void {
+  const { state, name, findings } = ctx;
+  if (state.cornerShapeSupported !== true) {
+    ctx.notChecked.push(`RT-SHP-01 not checked (state=${name}): the capturing browser does not support corner-shape`);
+    return;
+  }
+  const offenders = state.nonSquircleCorners ?? [];
+  if (offenders.length > 0) {
+    findings.push({
+      ruleId: "RT-SHP-01",
+      severity: "error",
+      state: name,
+      message: `${offenders.length} rounded element(s) without continuous corners: ${offenders.slice(0, 8).join(", ")}${offenders.length > 8 ? ", ..." : ""}.`,
+      fix: "Add `*, ::before, ::after { corner-shape: squircle; }` in the base layer and `corner-shape: round` only on true circles ([data-shape='circle']).",
+    });
+  }
+}
+
+/**
+ * RT-NAV-01: a left sidebar has no toggle button with `aria-expanded` and `aria-controls` naming it.
+ * RT-NAV-02: its landmark has no label, or an item of the collapsed rail has no accessible name.
+ * RT-NAV-03: a left sidebar exists on a page without a top nav bar.
+ * RT-NAV-04: the top nav bar scrolls away with the content.
+ */
+function checkNavigation(ctx: StateContext): void {
+  const { state, name, findings } = ctx;
+  if ((state.sidebars ?? []).length > 0 && state.topNav === null) {
+    findings.push({
+      ruleId: "RT-NAV-03",
+      severity: "error",
+      state: name,
+      message: `Left sidebar ${state.sidebars?.[0]?.sidebar ?? ""} on a page without a top nav bar.`,
+      fix: "Put the brand and the top-level sections in a sticky top nav bar; keep a left sidebar only for a second level under one section (visual-hierarchy-and-layout.md §8).",
+    });
+  }
+  if (state.topNav && !state.topNav.pinned) {
+    findings.push({
+      ruleId: "RT-NAV-04",
+      severity: "error",
+      state: name,
+      message: `Top nav bar ${state.topNav.topNav} scrolls away with the content.`,
+      fix: "Make it sticky (position: sticky; top: 0, opaque background, z-index above content, scroll-padding-top equal to its height). Keep it only if the developer asked for a bar that scrolls away, and report it as kept with that request.",
+    });
+  }
+  for (const s of state.sidebars ?? []) {
+    if (!s.hasToggle) {
+      findings.push({
+        ruleId: "RT-NAV-01",
+        severity: "error",
+        state: name,
+        message: `${s.sidebar} (${s.width}px wide) cannot be collapsed: no button with aria-expanded and aria-controls points to it.`,
+        fix: "Add a sidebar toggle that stays visible in both states, with aria-expanded and aria-controls, Ctrl/Cmd+B, and a collapsed icon rail with a label and a tooltip per item (visual-hierarchy-and-layout.md §8).",
+      });
+    }
+    const problems: string[] = [];
+    if (!s.labelled) problems.push("its navigation landmark has no aria-label or aria-labelledby");
+    if (s.unnamedItems.length > 0) problems.push(`collapsed items without an accessible name: ${s.unnamedItems.join(", ")}`);
+    if (problems.length > 0) {
+      findings.push({
+        ruleId: "RT-NAV-02",
+        severity: "error",
+        state: name,
+        message: `${s.sidebar}: ${problems.join("; ")}.`,
+        fix: "Label the landmark (<nav aria-label=\"Main\">) and keep each item's text in the DOM, visually hidden in the rail, never display:none (visual-hierarchy-and-layout.md §8).",
+      });
+    }
+  }
+}
+
+/** Narrowest viewport, in CSS pixels, treated as desktop by the chrome row limit (RT-CMD-01). */
+const DESKTOP_MIN_WIDTH = 1024;
+
+/**
+ * RT-CMD-01: controls above the first content take more rows than the chrome limit, or wrap.
+ * The limit is one row on a viewport at least `DESKTOP_MIN_WIDTH` wide and two rows below it.
+ * RT-CMD-02: a region holds more than one filled text button.
+ */
+function checkCommandHierarchy(ctx: StateContext): void {
+  const { state, name, findings } = ctx;
+  const chrome = state.chrome;
+  const width = state.viewport?.width ?? 0;
+  const maxRows = width >= DESKTOP_MIN_WIDTH ? 1 : 2;
+  if (chrome && (chrome.rows > maxRows || chrome.wrapped.length > 0)) {
+    const wrapNote = chrome.wrapped.length > 0 ? `; wrapped onto another line: ${chrome.wrapped.join(", ")}` : "";
+    findings.push({
+      ruleId: "RT-CMD-01",
+      severity: "error",
+      state: name,
+      message: `Controls above the first content take ${chrome.rows} row(s) at ${width}px wide (limit ${maxRows}), content starts at ${chrome.contentTop}px${wrapNote}.`,
+      fix: "Group actions by the object they act on and move panel toggles, saved views and rarely used actions into labelled menus (visual-hierarchy-and-layout.md §7): one row above the content on desktop, two below 1024px, and a group collapses into a menu instead of wrapping. More rows only with the user's OK, reported as kept on purpose.",
+    });
+  }
+  for (const r of state.filledRegions ?? []) {
+    findings.push({
+      ruleId: "RT-CMD-02",
+      severity: "warn",
+      state: name,
+      message: `${r.region} has ${r.buttons.length} filled buttons: ${r.buttons.join(" | ")}.`,
+      fix: "Keep one filled primary per region; make the others secondary or ghost buttons, or join variants of one intent into a split button or menu.",
+    });
+  }
+}
+
+/** Lists checks no state could feed: RT-A11Y-05 needs a focused element, RT-RUN-01 needs consoleErrors. */
+function noteUncollectedChecks(states: RuntimeStateCapture[], notChecked: string[]): void {
+  if (!states.some((s) => typeof s.focusObscured === "boolean")) {
+    notChecked.push("RT-A11Y-05 not checked: no state was captured with a focused element inside the viewport (focusObscured)");
+  }
+  if (!states.some((s) => Array.isArray(s.consoleErrors))) {
+    notChecked.push("RT-RUN-01 not checked: no state carries consoleErrors (call the collector again after the first call on the page, or add the browser console's errors)");
+  }
+}
+
+/** Lists each state's chrome facts; a state without them is reported under "Not checked". */
+function collectChrome(states: RuntimeStateCapture[], notChecked: string[]): RuntimeReport["chrome"] {
+  const out: RuntimeReport["chrome"] = [];
+  for (const state of states) {
+    const name = state.name || "default";
+    if (!state.chrome) {
+      notChecked.push(`Chrome height not measured (state=${name}): no [data-slot='sheet'], [data-slot='card'] or main found`);
+      continue;
+    }
+    out.push({
+      state: name,
+      viewportHeight: state.viewport?.height ?? 0,
+      contentTop: state.chrome.contentTop,
+      firstRowTop: state.chrome.firstRowTop ?? null,
+      rowsInView: state.chrome.rowsInView ?? null,
+      tablesInView: state.chrome.tablesInView ?? null,
+      rows: state.chrome.rows,
+      controlsAbove: state.chrome.controlsAbove,
+    });
+  }
+  return out;
 }
 
 /** Formats the runtime evaluation report as concise human-readable text. */
@@ -951,6 +1497,19 @@ function formatTextReport(report: RuntimeReport): string {
       lines.push(`        fix: ${item.fix}`);
     }
   }
+  if (report.chrome.length > 0) {
+    lines.push("");
+    lines.push("Chrome above the first content (facts for the screenshot review, not a verdict):");
+    for (const c of report.chrome) {
+      const share = c.viewportHeight > 0 ? Math.round((c.contentTop / c.viewportHeight) * 100) : 0;
+      const rowShare = c.viewportHeight > 0 && c.firstRowTop !== null ? Math.round((c.firstRowTop / c.viewportHeight) * 100) : 0;
+      const inView = c.rowsInView === null ? "" : `, ${c.rowsInView} whole data row(s) in view in ${c.tablesInView} table(s)`;
+      // The page has data rows and none shows: its panel clips each, or it lies off to the side.
+      const noneShown = c.rowsInView === 0 ? "; no data row shows before scrolling" : "";
+      const firstRow = c.firstRowTop === null ? noneShown : `; first data row at ${c.firstRowTop}px (${rowShare}%)${inView}`;
+      lines.push(`- state=${c.state}: content starts at ${c.contentTop}px (${share}% of ${c.viewportHeight}px)${firstRow}; ${c.rows} row(s), ${c.controlsAbove.length} controls above: ${c.controlsAbove.join(" | ")}`);
+    }
+  }
   if (report.notChecked.length > 0) {
     lines.push("");
     lines.push("Not checked (no input in this capture):");
@@ -961,7 +1520,7 @@ function formatTextReport(report: RuntimeReport): string {
   return lines.join("\n");
 }
 
-/** Entry point: emits collector snippet or validates a captured ego-browser JSON bundle. */
+/** Entry point: emits collector snippet or validates a captured browser JSON bundle. */
 function main(): number {
   let opts: EvalOptions;
   try {
@@ -1013,6 +1572,11 @@ function main(): number {
     });
   }
 
+  noteUncollectedChecks(bundle.states, notChecked);
+  if (opts.skipScreenshotFs) {
+    notChecked.push("RT-EVID-02/03 not checked: --skip-screenshot-fs skipped the screenshot files; confirm you Read every state's screenshot in the session, else report the screenshot review as not run");
+  }
+
   let errors = 0;
   let warnings = 0;
   for (const item of findings) {
@@ -1030,6 +1594,7 @@ function main(): number {
     verdict: failed ? "FAIL" : "PASS",
     findings,
     notChecked,
+    chrome: collectChrome(bundle.states, notChecked),
   };
 
   if (opts.format === "json") {
