@@ -137,7 +137,7 @@ For each accepted `'<wt>'` (passing recorded literal `"$abs_patch"` if run in a 
      ```bash
      [ -f "$src" ] && [ ! -L "$src" ] && [ ! -e "$dst" ] && [ ! -L "$dst" ] && mkdir -p -- "$(dirname -- "$dst")" && cp -n -- "$src" "$dst"
      ```
-4. Mark the worktree `landed` in the Roster and record its landed file list/commit state for teardown verification. Fix post-landing seam failures in `share` inside `<repo_root>` — never re-apply from a `landed` worktree.
+4. Mark the worktree `landed` in the Roster and record its landed snapshot for teardown verification: the output of `git -C '<wt>' status --porcelain=v1 -uall`, of `git -C '<wt>' rev-parse HEAD`, and of `git -C '<wt>' hash-object '--' '<rel>' ...` over every landed path still on disk (one content hash per file). Fix post-landing seam failures in `share` inside `<repo_root>` — never re-apply from a `landed` worktree.
 5. **Partial Phase B error recovery:** if an OS lock, AV or I/O error interrupts Phase B mid-landing, stop immediately (do not proceed to teardown), delete remaining unapplied temp `.patch` files, and report exact patches applied, files copied and remaining files so the user can inspect or revert cleanly.
 
 ## 2. Fail-Closed Link / Reparse-Point Pre-Scan (before `git worktree remove --force`)
@@ -188,7 +188,7 @@ Operate **only** on Roster rows in state **`landed`** (verified landed and seam-
    - **`prunable` entry** (its directory is gone, so nothing is left to scan or remove): leave it and its branch out of the batch and report both to the user; `git worktree prune` clears the metadata.
    - **Auto-removed worktree orphan-branch check:** for any eligible (`landed` or user-rejected) Roster worktree absent from porcelain output (auto-removed by Claude Code), probe its recorded swarm branch via `git -C '<repo_root>' show-ref --verify --quiet 'refs/heads/<name>'` (skipping any ref starting with `-`). If the orphan branch still exists, keep it for Step 3's batched `branch -D` confirmation; otherwise mark the row `removed`.
 2. For each remaining eligible (`landed` or user-rejected) Roster worktree:
-   - **Verify zero unlanded changes:** because landing copies without cleaning `'<wt>'`, every `landed` worktree remains dirty with its landed edits; verify via `git -C '<wt>' status --porcelain=v1 -uall` and `git -C '<wt>' log --oneline '<base_sha>..HEAD'` that no **new** post-landing edits or commits exist relative to the landed snapshot (for user-rejected pieces, list what is discarded).
+   - **Verify zero unlanded changes:** because landing copies without cleaning `'<wt>'`, every `landed` worktree remains dirty with its landed edits. Run the three commands of its landed snapshot (Section 1 Phase B step 4) again and require the same output: `status` and `HEAD` show a new path or commit, and only the hashes show a landed file that was edited again (its `status` line stays the same). A worktree that differs stays intact and out of the batch; report it with the paths that differ. For user-rejected pieces, list what is discarded.
    - Inspect porcelain `locked` status and swarm-created `branch refs/heads/<name>` lines (strip `refs/heads/`; skip `detached HEAD`, non-swarm branches, and any ref starting with `-`).
    - Run the Section 2 fail-closed link/reparse-point pre-scan.
 3. Ask the user **once** for the clean batch (`AGENTS.md` Safety confirmation), stating:
@@ -200,6 +200,7 @@ Operate **only** on Roster rows in state **`landed`** (verified landed and seam-
    - any unknowns (OS file locks, Git `< 2.36` submodule removal limits, rejected partial edits being discarded).
    Stop and wait for confirmation. One answer covers exactly the commands listed, each once (`AGENTS.md`: a confirmation covers the exact action stated). A command not in the list, a wider path, or a retry after a failure needs a new confirmation.
 4. After confirmation:
+   - Right before each removal, repeat Step 2's snapshot comparison for that `landed` worktree; one that changed while the question was open is skipped, kept intact and reported.
    - Run the exact confirmed `worktree unlock` (if locked) and `worktree remove --force` commands. Re-run `git -C '<repo_root>' worktree list --porcelain`.
    - Run each confirmed `git -C '<repo_root>' branch -D '<name>'` **only** after verifying its worktree is gone from porcelain output (slash-normalized, case-insensitive on Windows; skip any failed removal). Mark confirmed entries `removed`.
 5. **Surviving locked or unremovable directory (Windows or macOS):** if `git worktree remove --force` fails (IDE/`tsserver`, Defender, Spotlight, open terminal, or Git `< 2.36` with initialized submodules), **stop and report its exact path to the user**. **Never** run `rm -rf`, `Remove-Item -Recurse` or `rd /s` on a surviving worktree directory.
