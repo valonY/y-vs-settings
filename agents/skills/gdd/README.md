@@ -248,4 +248,4 @@ gdd/
 - 零第三方 npm 运行时依赖，无需 `bun install`；脚本只依赖 Bun 运行时。
 - 用量账本和 RSI 用的是 `review-full` 里的脚本，需要 `review-full` 装在 `~/.claude/skills/review-full`。
 - `gdd.ts`、`rsi.ts` 和用量账本的 `record` 靠 `settings.permissions.json` 的 allow 规则免确认；在 Git Bash 里路径要写 `~`、不写 `$`。
-- 弱引用 `/code-change`、`/handoff`（缺失时有原生做法）与 `/conventional-commits`（只在你要求提交时用），读你指给它的 `/grilling` 账本作为需求，仅在合适时建议（绝不自动启动）`/swarm` 与 `/review-full`。
+- 弱引用 `/code-change`、`/handoff`（缺失时有原生做法）、`/ux-craft`（做界面时用：写契约前先读它的 `references/with-gdd.md`，里面定了两个 skill 的先后顺序、界面类完成条件各用什么证明、以及只收尾一次）与 `/conventional-commits`（只在你要求提交时用），读你指给它的 `/grilling` 账本作为需求，仅在合适时建议（绝不自动启动）`/swarm` 与 `/review-full`。

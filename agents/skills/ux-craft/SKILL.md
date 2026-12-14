@@ -45,6 +45,8 @@ Before coding a new view or major UI surface, state 5 short lines (skip for a si
 
 Before coding, save the Brief (with any Reference Inventory and maps) as `ux-brief.md` in the session scratchpad, else the system temp folder, not the project unless asked. Keep it current; the reviewer quotes it.
 
+**Under a `/gdd` contract** (the user started `/gdd`, or a contract or `.gdd.md` exists): read `with-gdd.md` before the contract and the Brief. It sets the order, the proof of each UI item and the single close.
+
 ## 3. Six UX Craft Pillars
 
 1. **Art Direction, Visual Hierarchy & Spatial Restraint**

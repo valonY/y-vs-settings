@@ -92,7 +92,7 @@ src/
 - **Types live with their owner**: a resource's request and response types with its service, a component's or page's own types in its `typings`. The root `typings/` declares globals only and holds no business type, so no type reaches a file without an import.
 - **Names**: pages, components and contexts are PascalCase, the same as what they export; hooks are `useXxx`; the kind folders are lower-case.
 - **No barrel files**: no `index.ts` that only re-exports other modules. Import from the module itself.
-- **Tests**: unit tests run on `vitest` and sit in a `__tests__/` folder inside the unit they test (`components/DataTable/__tests__/index.test.tsx`, `utils/__tests__/format.test.ts`), so they move with it. End-to-end tests run on `@playwright/test` and sit outside `src/`, in `e2e/` at the project root, one folder per page or flow (`e2e/Compose/create-product.spec.ts`). The stack and these folders say how and where tests go; whether any are written is for the user's request to decide.
+- **Tests**: unit tests run on `vitest` and sit in a `__tests__/` folder inside the unit they test (`components/DataTable/__tests__/index.test.tsx`, `utils/__tests__/format.test.ts`), so they move with it. End-to-end tests run on `@playwright/test` and sit outside `src/`, in `e2e/` at the project root, one folder per page or flow (`e2e/Compose/create-product.spec.ts`). The stack and these folders say how and where tests go; whether any are written is for the user's request to decide. A `/gdd` item is such a request: `with-gdd.md` says which tests it gets and when they are written.
 - **shadcn aliases**: set the aliases in `components.json` to these folders (its `utils` and `lib` entries point into `utils/`), so the CLI creates no `lib/` folder.
 
 ---

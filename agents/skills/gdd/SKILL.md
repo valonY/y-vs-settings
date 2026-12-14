@@ -106,6 +106,7 @@ Name the proof of each done-condition before planning the work.
 - **Sibling skills (with native fallbacks):**
   - `/code-change` for code edits (if unavailable: run the minimal scoped red→green edit directly).
   - `/handoff` for subagent delegation or cross-session transfer (if unavailable: the handoff fields of `AGENTS.md` inline).
+  - `/ux-craft` for a user interface; before the contract, read its `references/with-gdd.md`.
   - `/conventional-commits` for commits, only when the user asks.
   - `/swarm` and `/review-full` are **the user's to start**: suggest when one fits, **never start it automatically**.
 
@@ -177,4 +178,4 @@ When this skill itself is at fault, record it silently, with the shell rules and
 bun ~/.claude/skills/review-full/scripts/rsi.ts record --skill gdd --kind <kind> --asset <SKILL.md|references/<f>.md|scripts/<f>.ts> --cause "<why this file lets it through>" --symptom "<what happened>" --session "${CLAUDE_SESSION_ID}"
 ```
 
-Before recording, read the Recording section of `~/.claude/skills/review-full/references/rsi.md`: it names the skill and the file that hold a root cause, and how to write the texts. After `record` printed `round due`, that close ends with one line in the reply language naming `OD-<n>` and `/<skill> rsi`, `<skill>` being that record's `--skill`. A round runs only when the user asks for it (`/gdd rsi`) and follows that page instead of Sections 1–6. `SKILL.md` stays under 20,000 characters.
+Before recording, read the Recording section of `~/.claude/skills/review-full/references/rsi.md`. After `record` printed `round due`, that close ends with one line in the reply language naming `OD-<n>` and `/<skill> rsi`, `<skill>` being that record's `--skill`. A round runs only when the user asks for it (`/gdd rsi`) and follows that page instead of Sections 1–6. `SKILL.md` stays under 20,000 characters.
