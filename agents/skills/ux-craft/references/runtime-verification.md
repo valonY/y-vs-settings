@@ -15,7 +15,7 @@ The static audit (`ux-audit.ts`) only catches deterministic source defects. It c
 
 ## 2. States to capture
 
-Do not capture only the clean initial state. Capture light desktop, plus each of the following that the UI has and the change touches. Trigger each state for real and screenshot it:
+Do not capture only the clean initial state. Capture light desktop, plus each of the following that the UI has and the change touches. Brief line 5 names every state of this list, each as captured or with the reason it is left out (the UI has no sidebar; the change does not touch it). A new build leaves out only the states its UI does not have. Name each captured state after its entry (`loading`, or `loading-compose` when several routes have it): the evaluator lists under "Not checked" every entry that no state is named after, and the report gives the reason for each. Trigger each state for real and screenshot it:
 
 1. **`light-desktop`**: overall hierarchy, no nested cards, no hard borders, spacing rhythm.
 2. **`error-focused`**: submit empty or invalid input so validation focuses the field in error, then screenshot at once. Look for a red ring plus a blue ring, the error surface and the recovery hint.
@@ -24,7 +24,9 @@ Do not capture only the clean initial state. Capture light desktop, plus each of
 5. **`dark-desktop`**: elevated dark surfaces, no white wire frames, no white modal flash, enough contrast.
 6. **`mobile-393`**: switch to `393×852` with `Emulation.setDeviceMetricsOverride`. Look for horizontal overflow, touch targets `>= 44px` and small-screen layout.
 7. **`drag-in-progress`**: on a page of cards the user arranges, the screenshot `workspace-layout.md` §7 asks for before the pointer is released. Look for the lifted card under the pointer, the placeholder, and the other cards already moved aside.
-8. **`sidebar-collapsed`**: collapse the left sidebar with its toggle. Look for the icon rail, with a tooltip on each item.
+8. **`sidebar-collapsed`**: collapse the left sidebar with its toggle. Look for the icon rail, one surface apart from the canvas also where no card sits beside it, with a tooltip on each item.
+9. **`loading`**: on each route that loads data, reload and screenshot as soon as a region reports `aria-busy="true"`, before the data arrives. Look for the layout of `light-desktop` already there: the nav shell, every card at its place and size, each panel's title and header row, skeleton rows filling each body's width and height, their bars of differing lengths. One placeholder standing in for the page or the grid, an empty-state message, or a region of set size (a workspace card, a panel with a set height) that moves or resizes when the data lands is a finding. A panel that sizes to its rows (`data-dense-operate.md` §2) may change height once, when its real row count arrives. So may a layout saved on the server, on a machine that has no local copy of it yet (`workspace-layout.md` §6).
+10. **`selected-hovered`**: move the real pointer (a CDP `mouseMoved` event; a synthetic `mouseover` does not set `:hover`) onto a selected item (a pressed toggle, a selected option or row, the current nav item, an active tab) and screenshot with the pointer still on it. Look for a label as readable as at rest; the evaluator measures its contrast in this capture as in any other.
 
 ---
 
@@ -65,11 +67,11 @@ Besides overflow, WCAG contrast, target size (a `<label>` that activates the con
 A clean script result is not proof that the interface is right: a detector's result is evidence of defects, not proof of quality (`impeccable/polish.md`). `Read` every screenshot and assume defects exist. Check each point:
 
 1. **Edges and shadows**: soft light and surface layers, or stiff 1px wire frames?
-2. **Focus and error**: the input in error and the focused composite input show no double ring and no cutting line.
-3. **Active and joined controls**: every active tab, segment and selected card is clear and centred, with its pill present and its radius intact. Look at each joined control (split button, button group, input with an attached button) in a close-up screenshot of that control alone, clipped or zoomed to it: one outline, both parts the same height, no notch and no rounded corner at the seam. A full-page screenshot is too coarse to show this.
+2. **Focus, error and fields**: the input in error and the focused composite input show no double ring and no cutting line. Every editable field shows its light fill and its shadow-drawn edge, and none looks disabled; a read-only or disabled field cannot be taken for an editable one (`surfaces-and-materials.md` §2.2). A select's chevron, like any icon inside a field, sits as far from its edge as the text sits from the other edge.
+3. **Active and joined controls**: every active tab, segment and selected card is clear and centred, with its pill present and its radius intact. In `selected-hovered`, the hovered item's label is as readable as at rest. Look at each joined control (split button, button group, input with an attached button) in a close-up screenshot of that control alone, clipped or zoomed to it: one outline, both parts the same height, no notch and no rounded corner at the seam. A full-page screenshot is too coarse to show this.
 4. **Restraint**: no card inside a card, no coloured eyebrow above a heading, no empty `min-h` gap, no flat saturated blue everywhere, no review jargon leaked into the product UI.
 5. **Squint and mobile**: squinting, the main focus and the single primary button are clear within a second; nothing is squeezed or clipped at `393px`.
-6. **Jobs and reference**: the screenshots show the result of each job from Brief line 2 (walked as in Section 5), and, for a rebuild, each Reference Inventory item as kept, changed, or missed (SKILL.md Section 6, step 3).
+6. **Jobs and reference**: the screenshots show the result of each job from Brief line 2 (walked as in Section 5), and, for a rebuild, each Reference Inventory item as kept, changed, or missed; a missed item is a finding. Each gain that a `changed` row of the view map names is checked on the finished page and marked delivered, not delivered or not verifiable (the reference's viewport cannot be recovered, `data-dense-operate.md` §5). A gain that was not delivered is a finding, and none counts as delivered without the screenshot that shows it.
 
 Fix and re-capture as SKILL.md Section 6 says: one more round for findings inside the requested scope, then report what is left.
 
@@ -88,14 +90,15 @@ The scripts and the screenshot review measure craft. This section checks whether
 
   Any "no" makes the step fail, and each failed step is a finding.
 
-  A job done by reading is walked by answering it. On every surface that shows records (a table, list, log or board), answer each of these that its data allows, whatever jobs Brief line 2 lists, and write down the answer with the screenshot it came from:
+  A job done by reading is walked by answering it. On every surface that shows records (a table, list, log, board or detail view), answer each of these that its data allows, whatever jobs Brief line 2 lists, and write down the answer with the screenshot it came from:
   - Scan, when records carry a status, a date or another field that can call for attention; with no scroll, click or setup: which records need attention first?
   - Locate, with at most the search or one filter: where is a record named in advance, and in which panel?
   - Compare, when a panel holds two or more records; once both are in view, with no scroll or click: what differs between them in the fields a decision rests on?
+  - Relate, when a view shows one record as labelled values, in one panel or several (a detail view); with no scroll or click: what are the values of the fields that one decision reads together, or that say the same thing in two panels (a settle date and the schedule's settlement dates)? Can each be matched to its label at a glance, without tracing a line across the panel? Are they in view at the same time, with no sweep across the screen and no value held in mind from another panel?
   - Decide, when a record has a status or an action; with no scroll, click or setup: does the record in front need action next?
   - Return, when a record opens a detail view: after opening it and coming back, are the scroll position and the selection as they were?
 
-  For Scan, Compare and Decide, work out the expected answer first, then answer from the screen and compare the two. For Compare, the expected answer is the two records' field values in the sample data at its source; it needs no rule. For Scan and Decide, it also needs a rule the request, the reference or the data itself states for what calls for attention or action; where none is stated, write that the line cannot be judged, and do not invent a priority. A screen answer that differs from the expected one is a finding, for example a record the data ranks first that lies out of view.
+  For Scan, Compare, Relate and Decide, work out the expected answer first, then answer from the screen and compare the two. For Compare and Relate, the expected answer is the records' field values in the sample data at its source; it needs no rule. Relate's other two questions are answered yes or no from the screenshot, and a no is a finding. For Scan and Decide, it also needs a rule the request, the reference or the data itself states for what calls for attention or action; where none is stated, write that the line cannot be judged, and do not invent a priority. A screen answer that differs from the expected one is a finding, for example a record the data ranks first that lies out of view.
 
   Name each line left out and what in the data rules it out. An answer that could not be given, or that took more than its line allows or reading every row in turn, is a finding. Name what the screen lacked: a field out of view, records that need attention weighted like the rest, compared fields far apart, the same value in a different place in the next panel.
 - **Two passes**: walk once as a first-time user who knows the domain but not this product. On Operate surfaces, walk again as a frequent user who wants fewer steps: keyboard paths, remembered settings, no repeated confirmations. When a job relies on drag or pointer precision, walk it with real pointer input and add a keyboard-only pass: neither stands in for the other.

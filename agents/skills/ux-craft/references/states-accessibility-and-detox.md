@@ -63,7 +63,7 @@ Taken from **Radix UI**, **Base UI**, **React Aria**, **Zag.js / Ark UI** and **
 - **Enumerated State**: `data-state="active | inactive | open | closed | checked | unchecked | idle | loading | ready | error"`; orientation `data-orientation="horizontal | vertical"`; theme `data-theme="light | dark"`; wizard stage `data-step="0..n"`; motion type `data-motion="spatial | fade"`.
 - **Boolean flags (presence-only; a common trap)**:
   - **Never write `data-invalid="false"` or `data-disabled="false"`**. The CSS selector `[data-invalid]` checks only whether the attribute exists, so the string `"false"` still matches.
-  - Correct form: **present means true; remove the attribute when false**. In React write `data-invalid={hasError ? "true" : undefined}` (or `""`); in plain JS write:
+  - Correct form: **present means true; remove the attribute when false**. In React write `data-invalid={hasError ? "true" : undefined}`; in plain JS write:
     ```ts
     if (hasError) el.dataset.invalid = "true";
     else delete el.dataset.invalid;
@@ -75,7 +75,7 @@ Taken from **Radix UI**, **Base UI**, **React Aria**, **Zag.js / Ark UI** and **
 2. **Pick one of two safe routes for custom state styles**:
    - Register with Tailwind v4 `@utility` (for example `@utility shadow-thumb { ... }`), then write `data-[state=active]:shadow-thumb`.
    - Or use a standard CSS attribute selector directly: `[data-slot="tab-trigger"][data-state="active"] { ... }` (no compiler black box, works across stacks).
-3. **Single-owner focus for composite inputs**: the inner `<input>` of `[data-slot="input-group"]` sets `outline: none` in the same layer. The outer container shows the single keyboard focus ring through `:has(> input:focus-visible)`, the soft lift shadow through `:focus-within`, and takes over the error look through `[data-invalid="true"]`. **Never show an inner blue ring plus an outer red shadow at the same time.**
+3. **Single-owner focus for composite inputs**: the inner `<input>` of `[data-slot="input-group"]` sets `outline: none` in the same layer. The outer container owns focus through `:focus-within` (the lift of `surfaces-and-materials.md` §2; it draws no ring through `:has(> input:focus-visible)`, which a mouse click in a text input matches too) and the error look through `[data-invalid]`; an invalid field still changes when it gains focus. **Never show an inner blue ring plus an outer red shadow at the same time.**
 
 ---
 
@@ -87,9 +87,14 @@ Taken from **Radix UI**, **Base UI**, **React Aria**, **Zag.js / Ark UI** and **
 | **Empty** | Explain why it is empty + 1 direct action | A blank area or only "No data" |
 | **Loading** | Stable layout, inline button loading + `aria-busy="true"` + idempotency lock | Full-page white screen or duplicate submission |
 | **Error** | Plain-language problem + a clear recovery action, keep what the user entered | Raw status codes, cleared form, red and blue rings colliding |
-| **Hover / Focus / Active** | Hover inside `@media (hover: hover)`; single-owner `:focus-visible`; `:active` micro-scale `0.97` | Sticky hover on touch, `outline: none` with no replacement, double focus rings |
-| **Disabled** | Clearly reduced contrast and not clickable; explain the reason nearby when needed | Silently greyed out with no explanation |
+| **Hover / Focus / Active** | Hover inside `@media (hover: hover)`; single-owner `:focus-visible`; `:active` micro-scale `0.97`; text and icons keep their contrast in every state (state colours, below) | Sticky hover on touch, `outline: none` with no replacement, double focus rings, a selected item whose label fades out on hover |
+| **Disabled** | Clearly reduced contrast and not clickable; explain the reason nearby when needed. Only a disabled control looks disabled (fields: `surfaces-and-materials.md` §2.2) | Silently greyed out with no explanation; an editable field with a grey fill and no edge |
 | **Destructive** | Prefer Undo; for high-risk irreversible actions, use a clearly named confirmation dialog | Confirmation dialogs on trivial actions, or no way back after delete |
+
+State colours:
+- **Fill and text change together**: a rule that changes a control's fill for a state (hover, pressed, selected, current, invalid, disabled) sets the text and icon colour for that fill in the same rule. A state never takes its text colour from a rule written for another state.
+- **Contrast holds in every state**: text `>= 4.5:1`, large text and icons `>= 3:1` (SC 1.4.3 / 1.4.11) at rest, on hover, pressed, selected and focused, in both themes, and in each combination the control can reach: selected + hover, selected + focus, invalid + hover. Disabled text is the only exemption, and it stays legible.
+- **Hover stays in the state's own colour**: hovering a selected, pressed or current item moves its fill one small step within the selected colour. It never takes the hover fill of the unselected item: that fill was chosen for the unselected text colour.
 
 Form rules (Vercel WIG):
 - **Never pre-disable the Submit button before the first attempt**. Let the user click and see clear inline errors, with focus moved to the first invalid field. Disable it + `aria-busy="true"` only while the request is in flight.
@@ -101,6 +106,7 @@ Form rules (Vercel WIG):
 Feedback and response time (Doherty threshold, Vercel WIG):
 - **Respond at once**: every press shows a visible change right away (pressed, selected or loading), well inside 100ms.
 - **Show progress past about 400ms**: where the user acted, not as a full-page block. A button keeps its label and adds a spinner; loading rows are skeletons at the final row height; a long job says what is happening and lets the user cancel or keep working.
+- **A skeleton has the shape of what it replaces**: it sits in the same region, at that region's final size (a table panel that sizes to its rows has none yet: `data-dense-operate.md` §3, Loading), and covers only the part that waits. What does not depend on the pending data is already real: the page layout, each card's frame, title and toolbar, a table's header row. The waiting body shows rows or blocks at their final height, enough to fill the region's width and height. Bars that stand for text differ in length, as real text does. One bar in a page-wide card, a skeleton that fills only a corner of its region, or one placeholder for the whole page while a card's data is on its way, is a defect: it has neither the layout nor the height of what comes next, and the page jumps when the data lands.
 - **Optimistic changes**: a change the server will very likely accept (toggle, rename, reorder, save a filter) shows its result at once, reconciles on the response, and on failure rolls back with a message and Retry. Delete shows the result at once with Undo in a toast instead of waiting behind a confirmation.
 - **Partial loading**: one slow panel never blocks the rest of the page.
 
@@ -117,7 +123,7 @@ Locale and long content:
 
 ## 5. WCAG 2.2 Hard Floor and L0 Platform Detox
 
-- **Contrast**: body text `>= 4.5:1`; large text, icons, control boundaries and focus rings `>= 3:1` (SC 1.4.3 / 1.4.11).
+- **Contrast**: body text `>= 4.5:1`; large text, icons, control boundaries and focus rings `>= 3:1` (SC 1.4.3 / 1.4.11), in every state a control can reach (§4).
 - **Target size**: WCAG SC 2.5.8 floor `>= 24×24 CSS px`; mobile touch ergonomics `>= 44×44px` (decouple small visual icons from their hit area with an `::after` proxy).
 - **Sticky headers or footers must not fully hide the focused element** (SC 2.4.11, with `scroll-margin-top/bottom`); **every drag must have a click or keyboard alternative** (SC 2.5.7).
 - **L0 viewport and detox**: `<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">` (never `user-scalable=no`); use `100dvh` instead of a bare `100vh`; `env(safe-area-inset-*)`; `overscroll-behavior: contain`; `-webkit-tap-highlight-color: transparent`; button chrome gets `touch-action: manipulation` + `user-select: none`; never concatenate unescaped user input into `innerHTML` / `dangerouslySetInnerHTML`.

@@ -11,7 +11,7 @@ The colours, shadow recipes and lightness steps below are defaults for a new bui
 | Archetype | Use when | Core traits | Avoid by default |
 | :--- | :--- | :--- | :--- |
 | **Archetype 0 · Existing DS** | Any existing repo with a design system or UI library | Keep 100% of the existing tokens, shadows and component surfaces. Add only the general `ux-craft` hierarchy, motion, ARIA/`dataset` and accessibility rules | Do not introduce glass, change the palette, or replace the existing border/shadow strategy unless asked |
-| **Archetype 1 · Clean Canvas / True Shadow-First (new-build default)** | **Most Web apps, Setup wizards, SaaS consoles, tools and docs** | **Clean, undecorated neutral canvas** (barely tinted neutral base, no coloured gradient blobs, no decorative wallpaper) + **small surface lightness steps** + **real multi-layer diffused shadows (`blur > 0`)** + **recessed input wells**. No hard borders and no needless `backdrop-filter` cost | **A `0 0 0 1px` / `1.5px` zero-blur spread shadow is a border, not Shadow-First**; cards nested in cards; saturated blue frames everywhere without reason |
+| **Archetype 1 · Clean Canvas / True Shadow-First (new-build default)** | **Most Web apps, Setup wizards, SaaS consoles, tools and docs** | **Clean, undecorated neutral canvas** (barely tinted neutral base, no coloured gradient blobs, no decorative wallpaper) + **small surface lightness steps** + **real multi-layer diffused shadows (`blur > 0`)** + **light fields with a shadow-drawn edge** (§2.2). No hard borders and no needless `backdrop-filter` cost | **A `0 0 0 1px` / `1.5px` zero-blur spread shadow is a border, not Shadow-First**; cards nested in cards; saturated blue frames everywhere without reason |
 | **Archetype 2 · Clear Optical Glass (opt-in)** | **Only when the user explicitly asks** for liquid glass / iOS 26 / Win 11 materials, or when a personal desktop/mobile companion tool deliberately chooses a clear glass style | **Z0–Z3 four-layer material separation** + clear-cut colourless controls (transparent at rest, glow follows the pointer when active) + a complete reduced-transparency solid fallback | **Glass on glass**; several saturated aurora blobs at `opacity >= 0.50`; thick white plastic-pillow bevels |
 | **Archetype 3 · Platform Native** | SwiftUI / React Native / Flutter native apps | Map to the OS native materials (iOS 26 `.glassEffect()` / Win 11 Mica & Acrylic / M3 Surface Tones) | See `${CLAUDE_SKILL_DIR}/references/native-and-cross-platform.md` |
 
@@ -25,18 +25,31 @@ Rewriting `border: 1px solid` as `box-shadow: 0 0 0 1px rgba(..., 0.13)` or `0 0
 ### 2.2 Four construction defaults for True Shadow-First (Josh Comeau + Tobias Ahlin + `interface-design`)
 1. **Multi-layer light falloff (Umbra + Penumbra + Ambient)**: Give every shadow layer **`blur > 0`** (avoid zero-blur solid rings). Use **2–3 layers with increasing offset and blur**. The first layer sits close under the object as a clean contact shadow (Contact Umbra). The second and third layers are wide, low-opacity diffusion (Ambient Penumbra) with a slight negative `spread` to keep edges clean.
 2. **Shadow tinting**: Avoid plain black `rgba(0,0,0,0.2)` by default; it looks muddy grey. Take the canvas hue and lower its lightness and saturation (for example `hsl(30 8% 12% / α)` on a warm stone canvas or `hsl(220 18% 12% / α)` on a cool slate canvas), so the shadow blends into the surface below.
-3. **Use surface lightness steps and wells instead of outlines**:
+3. **Use surface lightness steps and shadows instead of outlines**:
    - **Canvas → primary surface (raised)**: A restrained light warm or cool neutral canvas (for example `#F6F6F4`) holds a clean primary surface (`#FFFFFF`). Soft multi-layer shadows lift it, **with no 1px outer border**;
-   - **Primary surface → inputs/tracks (recessed)**: Inputs and segmented tracks sit one step darker than their card (for example a `#F1F1EE` light warm grey well) with a faint inner shadow (`inset 0 1px 2px`). This signals "you can type or slide here". **No outer stroke at rest**;
+   - **Primary surface → tracks (recessed)**: A segmented track sits one step darker than its card (for example a `#F1F1EE` light warm grey well) with a faint inner shadow (`inset 0 1px 2px`). **No outer stroke at rest**;
+   - **Fields (text input, textarea, select, combobox, date picker)**: A field the user can edit never looks disabled. At rest it has the field fill (`--surface-field`: in a light theme the lightest surface, never a grey tint) and an edge drawn by an inner shadow (`--shadow-well`: a top shade plus a soft rim all the way round, every layer with `blur > 0`). **No `border` and no outer stroke at rest**. A grey fill with no edge is the disabled look, so no editable field uses it. A chevron or icon inside a field takes the same inset as the field's text (`visual-hierarchy-and-layout.md` §4, item 8). The states of a field differ at a glance:
+
+     | Field state | Fill | Shadow | Text |
+     | :--- | :--- | :--- | :--- |
+     | Empty | `--surface-field` | `--shadow-well` | Placeholder in `--ink-3`, visibly lighter than a value; it never repeats the label. A select with nothing chosen shows its prompt in the same colour |
+     | Filled | `--surface-field` | `--shadow-well` | Value in `--ink-1` |
+     | Hover | `--surface-field` | `--shadow-well-hover` (a stronger edge) | Unchanged |
+     | Focus | `--surface-field` (dark: `--surface-well-focus`) | `--shadow-well-focus` (the field lifts) | Unchanged |
+     | Invalid | `--surface-danger-well` | `--shadow-well-error` | Value in `--ink-1`; the message sits below the field |
+     | Invalid, in focus | `--surface-field` (dark: `--surface-well-focus`) | `--shadow-well-error-focus` (the error shadow with a stronger glow) | Unchanged; the field being edited stands out among other invalid ones |
+     | Read-only | None | None | Value in `--ink-1`, read as text at the field's height, with no inline padding; still focusable and selectable |
+     | Disabled | `--surface-well`, flat | None | `--ink-3`; `cursor: not-allowed`; the reason nearby when it is not obvious |
+
    - **No nesting inside cards**: Inside a primary surface, separate regions with **spacing rhythm and very light surface tint differences**. Avoid another bordered white card inside the card.
 4. **Single-owner focus and error states (no double rings)**:
    - **Single-owner focus and error states (no double rings)**:
-     - **Input focus (`:focus-within`)**: Browsers match `:focus-visible` on `<input type="text">` even on mouse click. If the composite input wrapper uses `:has(> input:focus-visible) { outline: 2px solid ... }`, every mouse click on the input draws a hard solid box. Instead, set `outline: none` on the inner `<input>` in `@layer components`. The outer `[data-slot="input-group"]` uses `:focus-within` to lift to the white surface (`--surface-1`) with the soft three-layer lift shadow (`--shadow-well-focus`). Add `outline` only under `@media (prefers-contrast: more)` / `(forced-colors: active)`;
-     - **Validation error (`[data-invalid="true"]`)**: The input changes to a pale rose well (`--surface-danger-well`) + a soft warm red diffused shadow + an inline icon and a recovery hint. **The error state replaces the normal focus shadow. Never draw a red error frame and a blue focus frame at the same time**;
+     - **Input focus (`:focus-within`)**: Browsers match `:focus-visible` on `<input type="text">` even on mouse click. If the composite input wrapper uses `:has(> input:focus-visible) { outline: 2px solid ... }`, every mouse click on the input draws a hard solid box. Instead, set `outline: none` on the inner `<input>` in `@layer components`. The outer `[data-slot="input-group"]` uses `:focus-within` to swap the inner shadow for the soft three-layer lift shadow (`--shadow-well-focus`). Add `outline` only under `@media (prefers-contrast: more)` / `(forced-colors: active)`;
+     - **Validation error (`[data-invalid]`)**: The input changes to a pale rose fill (`--surface-danger-well`) + a soft warm red diffused shadow + an inline icon and a recovery hint. **The error shadow replaces the focus shadow, and the field still changes when it gains focus: it takes the fill of focus again and a stronger glow in the danger colour (`--shadow-well-error-focus`; the fill change alone is about 1.1:1 and too weak beside other invalid fields), so the user can tell which invalid field they are editing. Never draw a red error frame and a blue focus frame at the same time**;
      - **Keyboard focus on buttons and tabs (`:focus-visible`)**: Keyboard navigation must show a clear outer focus ring (`>= 2px`, `>= 3:1` contrast, WCAG 2.2 SC 2.4.7 / 2.4.13). Mouse clicks show no black or blue box;
    - **Dark-mode lightness floor and sheen (avoid a flat black canvas)**:
      - Reference the dark lightness steps of Apple macOS (`#1C1C1E → #2C2C2E → #3A3A3C`), Clerk (`#131316 → #212126 → #2F3037`) and Material Design 3. **By default, do not drop the dark canvas to pure black `#000000`–`#0D0E12`**: it causes text halation, shadows disappear, and all cards merge into one black area;
-     - By default, start the canvas at **graphite (`#15171E`–`#181B23`)** and step each raised surface up by a visible **+5%–8% lightness** (canvas `#171920` → primary sheet `#21242E` → raised thumb or selected card `#2C303D`; recessed input well `#1A1D26`, lifting to `#262A36` on focus). Add a **top sheen (`linear-gradient(180deg, rgba(255,255,255,0.035), transparent)`) + a top `inset 0 1px 0 rgba(255,255,255,0.10)` specular line + a deep diffused ambient shadow**;
+     - By default, start the canvas at **graphite (`#15171E`–`#181B23`)** and step each raised surface up by a visible **+5%–8% lightness** (canvas `#171920` → primary sheet `#21242E` → raised thumb or selected card `#2C303D`; recessed field fill `#1A1D26`, lifting to `#262A36` on focus). Add a **top sheen (`linear-gradient(180deg, rgba(255,255,255,0.035), transparent)`) + a top `inset 0 1px 0 rgba(255,255,255,0.10)` specular line + a deep diffused ambient shadow**;
    - **Top-light finish (avoid flat matte blocks)**: By default, give primary buttons and raised controls more than a flat fill: **a faint top-to-bottom 4%–6% gradient** (soft overhead light on a slightly curved key), **a top `inset 0 1px 0.5px rgba(255,255,255,0.22)` catchlight**, **slight darkening at the bottom**, and **a same-hue diffused drop shadow**;
    - **Forced high-contrast fallback (the one place this default adds `border` back)**: Under `@media (forced-colors: active)` and `@media (prefers-contrast: more)` the system strips or weakens `box-shadow`. You must add `1px solid CanvasText` / `ButtonText` back inside these media queries.
 
@@ -54,6 +67,8 @@ The default baseline below uses "cool porcelain white + jade green accent (light
   --surface-2: #EBEEF2;
   --surface-well: #EFF2F6;
   --surface-well-hover: #E8ECF2;
+  /* Fields: the lightest fill; --shadow-well draws the edge */
+  --surface-field: #FFFFFF;
   --surface-danger-well: #FEF2F2;
   --surface-popover: #1D212B;
 
@@ -85,10 +100,13 @@ The default baseline below uses "cool porcelain white + jade green accent (light
     0 4px 8px rgba(11, 122, 86, 0.26),
     0 14px 30px -6px rgba(11, 122, 86, 0.44);
 
-  /* Recessed wells and focus-lift diffused shadows */
+  /* Field edge drawn by an inner shadow (top shade + soft rim), and focus-lift diffused shadows */
   --shadow-well:
-    inset 0 1.5px 3px hsl(var(--shadow-hsl) / 0.07),
-    inset 0 0.5px 1px hsl(var(--shadow-hsl) / 0.05);
+    inset 0 1px 2px hsl(var(--shadow-hsl) / 0.16),
+    inset 0 0 1.5px hsl(var(--shadow-hsl) / 0.50);
+  --shadow-well-hover:
+    inset 0 1px 2px hsl(var(--shadow-hsl) / 0.20),
+    inset 0 0 1.5px hsl(var(--shadow-hsl) / 0.75);
   --shadow-well-focus:
     0 1px 2px hsl(var(--shadow-hsl) / 0.07),
     0 6px 20px -4px rgba(11, 122, 86, 0.16),
@@ -96,6 +114,11 @@ The default baseline below uses "cool porcelain white + jade green accent (light
   --shadow-well-error:
     inset 0 1px 2px rgba(185, 28, 28, 0.10),
     0 6px 22px -4px rgba(185, 28, 28, 0.24);
+  /* An invalid field in focus: the error edge with a stronger glow. No spread: a spread layer reads as a red border */
+  --shadow-well-error-focus:
+    inset 0 1px 2px rgba(185, 28, 28, 0.10),
+    0 2px 12px 0 rgba(185, 28, 28, 0.42),
+    0 14px 32px -8px rgba(185, 28, 28, 0.36);
 
   /* Segmented track and top-lit raised thumb */
   --shadow-track: inset 0 1.5px 3px hsl(var(--shadow-hsl) / 0.08);
@@ -136,6 +159,7 @@ The default baseline below uses "cool porcelain white + jade green accent (light
   --surface-well: #1B1E27;
   --surface-well-hover: #1E222C;
   --surface-well-focus: #272C38;
+  --surface-field: #1B1E27;
   --surface-danger-well: #321D22;
   --surface-popover: #2E3444;
 
@@ -161,7 +185,13 @@ The default baseline below uses "cool porcelain white + jade green accent (light
     0 4px 10px rgba(0, 0, 0, 0.32),
     0 14px 32px -6px rgba(34, 211, 155, 0.38);
   --shadow-well:
-    inset 0 1.5px 3.5px rgba(6, 8, 12, 0.42);
+    inset 0 1.5px 3.5px rgba(6, 8, 12, 0.50),
+    inset 0 0 1.5px rgba(6, 8, 12, 0.70),
+    0 1px 0.5px rgba(255, 255, 255, 0.09);
+  --shadow-well-hover:
+    inset 0 1.5px 3.5px rgba(6, 8, 12, 0.50),
+    inset 0 0 1.5px rgba(6, 8, 12, 0.70),
+    0 1px 0.5px rgba(255, 255, 255, 0.20);
   --shadow-well-focus:
     inset 0 1px 0 rgba(255, 255, 255, 0.11),
     0 8px 26px -6px rgba(34, 211, 155, 0.22),
@@ -169,6 +199,10 @@ The default baseline below uses "cool porcelain white + jade green accent (light
   --shadow-well-error:
     inset 0 1px 2px rgba(248, 113, 113, 0.22),
     0 8px 24px -6px rgba(239, 68, 68, 0.32);
+  --shadow-well-error-focus:
+    inset 0 1px 2px rgba(248, 113, 113, 0.22),
+    0 2px 14px 0 rgba(248, 113, 113, 0.50),
+    0 14px 34px -8px rgba(239, 68, 68, 0.46);
   --shadow-track:
     inset 0 1.5px 3.5px rgba(6, 8, 12, 0.45);
   --shadow-thumb:
@@ -214,7 +248,7 @@ The layer roles and the CSS recipes are in `surfaces-glass.md`. Read it only whe
 ## 5. Dark Mode, Reduced Transparency and Forced High-Contrast Fallbacks (Implement Together)
 
 1. **No white frames leaking into dark mode**: Under `[data-theme="dark"]`, every dialog, drawer, popover, input and menu references the semantic tokens (`--surface-1`/`--surface-well`/`--surface-popover`). Set `color-scheme: dark` so native scrollbars and form controls follow the theme.
-2. **Dual reduced-transparency fallback** (required whenever you use `backdrop-filter`): Respond to both the manual toggle (`[data-reduce-transparency="true"]`) and the system media query (`@media (prefers-reduced-transparency: reduce)`). Remove every `backdrop-filter` and restore a readable solid background.
+2. **Dual reduced-transparency fallback** (required whenever you use `backdrop-filter`): Respond to both the manual toggle (`[data-reduce-transparency]`) and the system media query (`@media (prefers-reduced-transparency: reduce)`). Remove every `backdrop-filter` and restore a readable solid background.
 3. **System high-contrast mode (`forced-colors: active`)**: Windows high contrast clears `box-shadow`. You must add explicit borders back here:
 
 ```css
@@ -227,8 +261,8 @@ The layer roles and the CSS recipes are in `surfaces-glass.md`. Read it only whe
   }
 }
 
-[data-reduce-transparency="true"] .acrylic-surface,
-[data-reduce-transparency="true"] .glass-control {
+[data-reduce-transparency] .acrylic-surface,
+[data-reduce-transparency] .glass-control {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   background: var(--surface-1) !important;
