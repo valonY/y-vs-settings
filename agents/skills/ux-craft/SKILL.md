@@ -143,7 +143,7 @@ bun ~/.claude/skills/review-full/scripts/usage-ledger.ts record --skill ux-craft
 ```
 
 - Shell rules as for `ux-audit.ts` (Section 5): in Bash exactly so, as a `$` in the path makes the allow rule miss.
-- No `bun`, a `--session` value still in `${...}` form, or any failure: skip, do not retry, say nothing. Never write the ledger by hand.
+- It prints `written` or `skipped`. A command that cannot run or fails is skipped, never retried. Never write the ledger by hand.
 
 ### Self-improvement (RSI)
 

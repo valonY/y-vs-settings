@@ -218,9 +218,9 @@ The last tool call before the final reply, also after an interruption (Section 7
 bun ~/.claude/skills/review-full/scripts/usage-ledger.ts record --skill swarm --session "${CLAUDE_SESSION_ID}" --estimate <minutes> --event "mode=<share|branch|inherit> delivered=<k>/<n> workers=<w> rounds=<r> open=<id> ..."
 ```
 
-- Run it in the Bash tool (Git Bash on Windows) exactly so: a `$` in the path makes the allow rule miss. Only in the PowerShell tool: `bun "$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"`, with `bun.cmd` when Bun came from npm and `bun.ps1` is blocked.
-- `<minutes>`: the `Estimate` of Section 1, on the run's first ledger line only; leave `--estimate` out on later lines (a resumed run) and when the run stopped before one was written. `mode`: the modes used, joined with `/`. `delivered`: ledger items delivered out of all. `workers`: workers spawned, verifiers included. `rounds`: rounds of all pieces. `open=` lists each ledger ID not delivered, joined with `/`; omit it when none. Letters, digits, spaces and `._:=/-` only.
-- No `bun`: `node` 24 or later, same arguments. Neither, a `--session` value still in `${...}` form, the deployed `review-full` missing, or any failure: skip, do not retry, say nothing. Never write the ledger by hand.
+- Type it in the Bash tool exactly so: a `$` in the path makes the allow rule miss. Only in the PowerShell tool: `bun "$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"`, or `bun.cmd` when `bun.ps1` is blocked. No `bun`: `node` 24 or later, same arguments.
+- `<minutes>`: the `Estimate` of Section 1, on the run's first ledger line only; leave `--estimate` out on later lines (a resumed run) and when the run stopped before one was written. `mode`: the modes used, joined with `/`. `delivered`: ledger items delivered out of all. `workers`: workers spawned, verifiers included. `rounds`: rounds of all pieces. `open=` lists each ledger ID not delivered, joined with `/`; omit it when none.
+- It prints `written` or `skipped`. A command that cannot run or fails is skipped, never retried. Never write the ledger by hand.
 
 ## 9. Self-improvement (RSI)
 

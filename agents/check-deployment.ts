@@ -1001,14 +1001,15 @@ function ledgerRoundTrip(context: Context, id: string, runtime: string, script: 
   report.result(id, ok ? "PASS" : "FAIL", `record twice, then verify, under ${basename(runtime)}`, ok ? "chain of 2 lines verifies" : `exits ${first.code}/${second.code}/${verify.code}; want "ok · 2 lines"`);
 }
 
-/** The script refuses a ledger path that is not `.jsonl`, and a `--since` that is not a time. */
+/** The script skips a ledger path that is not `.jsonl`, and a `--since` that is not a time: a `skipped:` line, exit 0, nothing written. */
 function ledgerRejects(context: Context, script: string, dir: string): void {
   const { tools, report } = context;
   const wrongName = join(dir, "not-a-ledger.txt");
   const named = tools.run(process.execPath, recordArgs(script, "reject", "reject-name", wrongName));
   const since = tools.run(process.execPath, [...recordArgs(script, "reject", "reject-since", join(dir, "since.jsonl")), "--since", "yesterday"]);
-  const ok = named.code !== 0 && !existsSync(wrongName) && since.code !== 0;
-  report.result("ledger.reject", ok ? "PASS" : "FAIL", "refuses a non-.jsonl ledger path and a --since that is not a time", ok ? "" : `exits ${named.code}/${since.code}; ${existsSync(wrongName) ? "the .txt file was created" : "no .txt file"}`);
+  const skipped = named.code === 0 && named.stdout.startsWith("skipped:") && since.code === 0 && since.stdout.startsWith("skipped:");
+  const ok = skipped && !existsSync(wrongName);
+  report.result("ledger.reject", ok ? "PASS" : "FAIL", "skips a non-.jsonl ledger path and a --since that is not a time", ok ? "" : `exits ${named.code}/${since.code}, want 0/0 and "skipped:"; ${existsSync(wrongName) ? "the .txt file was created" : "no .txt file"}`);
 }
 
 /** `verify` reports an edited line. */

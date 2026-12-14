@@ -8,6 +8,9 @@
 //   usage-ledger.ts record --skill <name> --session <id> --event "<text>"
 //                          [--since <ISO time>|last|first] [--estimate <minutes>]
 //                          [--ledger <path>] [--prices <path>]
+// `record` never fails. The skills run it as a silent last step and neither retry nor report it,
+// so a run that cannot be recorded (a bad option, a `--session` left as an unexpanded `${...}`,
+// a ledger that cannot be written) prints one `skipped: <reason>` line and exits 0.
 // The run starts at the skill's latest start in the transcript after the session's previous ledger
 // line of the same skill (the whole session when it has none); with `--since first`, at its first
 // such start, for a skill whose one task can call it more than once.
@@ -36,6 +39,9 @@ const EVENT_UNSAFE = /[^A-Za-z0-9 ._:=/-]/g;
 
 /** Characters not allowed in `--session`: the id names a transcript file, so it holds no path characters. */
 const SESSION_UNSAFE = /[^A-Za-z0-9_-]/g;
+
+/** Characters that show a `--session` value was never expanded, as in a literal `${CLAUDE_SESSION_ID}`. */
+const SESSION_UNEXPANDED = /[${}]/;
 
 /**
  * Model id on the rows Claude Code writes itself (after an interrupt, or an API or usage-limit error).
@@ -840,7 +846,10 @@ function windowOf(since: string | undefined, session: string, ledger: Ledger): W
 /** `record`: appends one line for a skill run and prints a one-line result. */
 function record(options: Map<string, string>): void {
   const skill = required(options, "skill").replace(EVENT_UNSAFE, "_");
-  const session = required(options, "session").replace(SESSION_UNSAFE, "_");
+  const sessionArg = required(options, "session");
+  // An unexpanded placeholder names no session: its line would carry no cost and no time.
+  if (SESSION_UNEXPANDED.test(sessionArg)) throw new Error("--session was not expanded");
+  const session = sessionArg.replace(SESSION_UNSAFE, "_");
   const summary = required(options, "event").replace(EVENT_UNSAFE, "_").slice(0, 200);
   const estimate = estimateOf(options.get("estimate"));
   const ledgerPath = options.get("ledger") ?? join(configDir(), "usage-ledger.jsonl");
@@ -869,6 +878,23 @@ function record(options: Map<string, string>): void {
   console.log(`written · ${tokens}${usd} · ${time} · ${ledgerPath} · ${hash.slice(0, 12)}`);
 }
 
+/** The text of a thrown value. */
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * `record` as the skills run it: a run that cannot be recorded is skipped, not failed.
+ * Prints one `skipped: <reason>` line and leaves the exit code at 0.
+ */
+function recordOrSkip(argv: string[]): void {
+  try {
+    record(parseOptions(argv, RECORD_OPTIONS));
+  } catch (error) {
+    console.log(`skipped: ${messageOf(error)}`);
+  }
+}
+
 /** `verify`: checks the hash chain and prints the result; exit code 1 when it is broken. */
 function verify(options: Map<string, string>): void {
   const ledgerPath = options.get("ledger") ?? join(configDir(), "usage-ledger.jsonl");
@@ -884,7 +910,7 @@ function verify(options: Map<string, string>): void {
 /** Entry point: dispatches the subcommand. */
 function main(): void {
   const [command, ...rest] = process.argv.slice(2);
-  if (command === "record") record(parseOptions(rest, RECORD_OPTIONS));
+  if (command === "record") recordOrSkip(rest);
   else if (command === "verify") verify(parseOptions(rest, VERIFY_OPTIONS));
   else throw new Error("usage: usage-ledger.ts record|verify [--option value ...]");
 }
@@ -892,6 +918,6 @@ function main(): void {
 try {
   main();
 } catch (error) {
-  console.error(`usage-ledger: ${error instanceof Error ? error.message : String(error)}`);
+  console.error(`usage-ledger: ${messageOf(error)}`);
   process.exitCode = 1;
 }

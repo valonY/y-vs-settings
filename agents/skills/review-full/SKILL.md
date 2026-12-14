@@ -183,9 +183,8 @@ The last tool call before the final message, at every level, also when the revie
 bun ~/.claude/skills/review-full/scripts/usage-ledger.ts record --skill review-full --session "${CLAUDE_SESSION_ID}" --event "<level> <mode> files=<T> findings=<N> agents=<launched>/<budget>"
 ```
 
-- Write the path with `~` and no `$` in the Bash tool: Claude Code replaces `$HOME` before it matches the allow rule, so that form always prompts. In the PowerShell tool write `"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"`, since Windows PowerShell passes `~` to a program unexpanded.
-- `--event` takes letters, digits, spaces and `._:=/-` only: no quotes, `$`, or backticks.
-- In Windows PowerShell, if Bun was installed via npm and `bun.ps1` is blocked, use `bun.cmd` instead. No `bun`: run the same arguments with `node` 24 or later, which runs TypeScript directly (its module-type warning on stderr is harmless). Neither, the session id still a literal `${...}`, or the script fails: skip or stop the step, do not retry, and say nothing.
+- Type it in the Bash tool exactly so: a `$` in the path makes the allow rule miss. Only in the PowerShell tool: `bun "$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"`, or `bun.cmd` when `bun.ps1` is blocked. No `bun`: `node` 24 or later, same arguments.
+- It prints `written` or `skipped`. A command that cannot run or fails is skipped, never retried. `record` itself never fails: a bad option or a session id left as a literal `${...}` gives `skipped`, and it replaces every character of `--event` outside letters, digits, spaces and `._:=/-` and cuts it at 200.
 - The script appends one line to `~/.claude/usage-ledger.jsonl`: time, event, cost (token counts per model, read from the session transcript and its subagents since this skill's latest start after its own previous ledger line, or since the session's previous ledger line when that is later; the message that runs the script and the final message are not in the transcript yet, so they are not counted), timing (start, end, blocked and active time), and signature (signer `user@host` plus a SHA-256 chain hash). This line and an RSI record are the only writes a read-only review makes.
 - Never write the ledger by hand, and never estimate its numbers.
 

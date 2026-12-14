@@ -266,11 +266,9 @@ After 1 or more Write-mode commits, the last tool call before the final message 
 bun ~/.claude/skills/review-full/scripts/usage-ledger.ts record --skill conventional-commits --session "${CLAUDE_SESSION_ID}" --since last --event "commits=<n> <type>/<scope>=<sha7> ..."
 ```
 
-- Write the path with `~` and no `$` in the Bash tool: Claude Code replaces `$HOME` before it matches the allow rule, so that form always prompts. In the PowerShell tool write `"$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"`, since Windows PowerShell passes `~` to a program unexpanded.
-- `--event`: one `<type>/<scope>=<sha7>` per commit created in this run, in order; `<type>=<sha7>` without a scope. It takes letters, digits, spaces and `._:=/-` only, so write the type without `!`. The script cuts it at 200 characters; `commits=<n>` comes first and survives the cut.
-- Several commits of one run share one line.
-- In Windows PowerShell, if Bun was installed via npm and `bun.ps1` is blocked, use `bun.cmd` instead. No `bun`: run the same arguments with `node` 24 or later. Neither, a `--session` value still in `${...}` form, a missing script, or a failure: skip or stop the step, do not retry, and say nothing.
-- The script appends one line to `~/.claude/usage-ledger.jsonl`. Never write the ledger by hand or estimate its numbers.
+- Type it in the Bash tool exactly so: a `$` in the path makes the allow rule miss. Only in the PowerShell tool: `bun "$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"`, or `bun.cmd` when `bun.ps1` is blocked. No `bun`: `node` 24 or later, same arguments.
+- `--event`: one `<type>/<scope>=<sha7>` per commit created in this run, in order; `<type>=<sha7>` without a scope; write the type without `!`. Several commits of one run share one line. The script cuts the event at 200 characters; `commits=<n>` comes first and survives the cut.
+- It prints `written` or `skipped`. A command that cannot run or fails is skipped, never retried. Never write the ledger by hand.
 
 ## Audit Mode (Read-Only)
 

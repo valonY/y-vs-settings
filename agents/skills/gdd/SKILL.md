@@ -155,9 +155,9 @@ A request made after an item closed is a new item, with its own line, when it al
 bun ~/.claude/skills/review-full/scripts/usage-ledger.ts record --skill gdd --session "${CLAUDE_SESSION_ID}" --since first --estimate <minutes> --event "item=<slug> lane=<direct|standard|deep> delivered=<k>/<n> open=<id>"
 ```
 
-- Run it in the Bash tool (Git Bash on Windows, the default) exactly so: a `$` in the path makes the allow rule miss. Only in the PowerShell tool: `bun "$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"`, with `bun.cmd` when Bun came from npm and `bun.ps1` is blocked.
-- `<minutes>`: the contract's `Estimate`, unchanged even when the work ran longer; only the item's first line carries `--estimate` (a session resuming a handed-over item leaves it out), and a Direct item, which has no contract, leaves it out. `<slug>`: the `.gdd.md` index `id`, or a short kebab-case name of the goal; `lane=` is the lane at close. `<n>` counts the done-conditions (Section 2) not dropped; `open=` lists each of them not `delivered`, joined with `/`; omit it when none. A Direct item writes `delivered=1/1` or `delivered=0/1`, with no `open=`. Letters, digits, spaces and `._:=/-` only; the script cuts the event at 200 characters.
-- No `bun`: `node` 24 or later, same arguments. Neither, a `--session` value still in `${...}` form, or any failure: skip, do not retry, say nothing. Never write the ledger by hand.
+- Type it in the Bash tool exactly so: a `$` in the path makes the allow rule miss. Only in the PowerShell tool: `bun "$HOME/.claude/skills/review-full/scripts/usage-ledger.ts"`, or `bun.cmd` when `bun.ps1` is blocked. No `bun`: `node` 24 or later, same arguments.
+- `<minutes>`: the contract's `Estimate`, unchanged even when the work ran longer; only the item's first line carries `--estimate` (a session resuming a handed-over item leaves it out), and a Direct item, which has no contract, leaves it out. `<slug>`: the `.gdd.md` index `id`, or a short kebab-case name of the goal; `lane=` is the lane at close. `<n>` counts the done-conditions (Section 2) not dropped; `open=` lists each of them not `delivered`, joined with `/`; omit it when none. A Direct item writes `delivered=1/1` or `delivered=0/1`, with no `open=`.
+- It prints `written` or `skipped`. A command that cannot run or fails is skipped, never retried. Never write the ledger by hand.
 
 ## 6. By type
 
