@@ -238,9 +238,12 @@ function f1Of(set: EvalSet, correct: Record<string, number>): number | null {
   return (2 * tp) / (2 * tp + fp + fn);
 }
 
-/** True when a paired gain clears both twice its standard error and the minimum gain. */
+/**
+ * True when a paired gain clears both twice its standard error and the minimum gain. It needs two
+ * cases: one case has no spread, so its standard error reads 0 and any difference would pass.
+ */
 function gained(result: Paired, thresholds: Thresholds): boolean {
-  return result.n > 0 && result.mean - 2 * result.se > 0 && result.mean >= thresholds.min_gain;
+  return result.n > 1 && result.mean - 2 * result.se > 0 && result.mean >= thresholds.min_gain;
 }
 
 /** True when a paired difference is a loss larger than twice its standard error and the minimum gain. */

@@ -74,7 +74,7 @@ Verdicts:
 |---|---|---|
 | `FAIL` | A regression beyond noise (of triggers, only the should-not cases count when the skill is absent at the ref), less stability, higher cost or turns beyond tolerance (these three only reported when the skill is absent at the ref), a broken isolation, a leak of case text into the skill, a vacuous check, runs with other eval files, or a required case not passing | Fix the root cause or revert; never weaken a case or a check to pass |
 | `UNPROVEN` | Fewer models than the thresholds or a case with fewer runs, runs of an older version of the skill, no or stale baseline, dev-only gain, a check literal newly added to a skill that exists at the ref, cases removed or changed or holdout cases added, `graders/checks.ts` or `rubric.md` changed, or thresholds or ref changed since the main branch | Say which evidence is missing; the user decides whether to buy it |
-| `IMPROVED` | Every model gains beyond twice the standard error and `min_gain` on holdout tasks or triggers (tasks only when the skill is absent at the ref), with no fail or unproven flag | Done; after it merges, measure the baseline again |
+| `IMPROVED` | Every model gains beyond twice the standard error and `min_gain` on holdout tasks or triggers, compared over at least two cases (tasks only when the skill is absent at the ref), with no fail or unproven flag | Done; after it merges, measure the baseline again |
 | `NEUTRAL` | No regression and no proven gain | Fine for a fix that must not change behaviour |
 
 ## 6. Fake gains the gate exposes
