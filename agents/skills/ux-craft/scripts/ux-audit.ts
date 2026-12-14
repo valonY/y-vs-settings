@@ -2,6 +2,7 @@
 // Static UI/UX hygiene auditor for the ux-craft skill.
 // Scans one or more files or directories (.html, .htm, .css, .scss, .tsx, .jsx, .vue, .svelte,
 // .ts, .js, .mjs, .cjs) in two passes: per-file line-accurate checks and cross-file project checks.
+// It also reads the package.json that owns each target, for the Pro stack check (UX-STACK-01).
 // Read-only: writes no files and uses zero third-party dependencies.
 // Written in TypeScript; runs on Bun only.
 //
@@ -10,7 +11,7 @@
 //                   [-f|--format text|json] [--strict] [--license-strict] [--offline]
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { extname, join, relative, resolve } from "node:path";
+import { dirname, extname, join, relative, resolve } from "node:path";
 
 /** Supported surface/platform audit profiles. */
 type AuditProfile = "auto" | "web" | "mobile" | "desktop" | "glass";
@@ -148,6 +149,16 @@ interface ProjectSignals {
   staticIds: Set<string>;
   /** True when any scanned markup builds ids at runtime, so a missing literal id proves nothing. */
   hasDynamicIds: boolean;
+  /** The first `createRouter(` call in a scanned file that imports the TanStack router, or null when the scan holds none. */
+  routerSetup: { file: string; line: number } | null;
+  /** True when any scanned file names `defaultViewTransition`. */
+  hasDefaultViewTransition: boolean;
+}
+
+/** The two dependency maps of a package.json that the Pro stack check reads. */
+interface PackageManifest {
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
 }
 
 /** Structured JSON report shape. */
@@ -263,6 +274,12 @@ const CLOSED_SOURCE_FONT_RE =
 
 /** External font/CSS CDNs checked only under `--offline`. */
 const EXTERNAL_CDN_RE = /fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net|unpkg\.com/i;
+
+/** An import from the TanStack router package: only such a file's `createRouter(` creates the app's router. */
+const TANSTACK_ROUTER_IMPORT_RE = /from\s+["']@tanstack\/react-router["']/;
+
+/** The call that creates the app's router; its options carry `defaultViewTransition` (UX-ROUTE-01). */
+const CREATE_ROUTER_CALL_RE = /\bcreateRouter\s*\(/;
 
 /** Raw Emoji codepoint ranges used to catch Emoji-as-UI-icon clutter (keeps monochrome ✓/✕). */
 const RAW_EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2728}-\u{27BF}]/u;
@@ -876,6 +893,8 @@ function createInitialSignals(): ProjectSignals {
     tw4Utilities: new Set<string>(),
     staticIds: new Set<string>(),
     hasDynamicIds: false,
+    routerSetup: null,
+    hasDefaultViewTransition: false,
   };
 }
 
@@ -984,6 +1003,13 @@ function collectFileSignals(file: ParsedFile, signals: ProjectSignals): void {
     collectStaticIds(file.markupView, signals.staticIds);
     if (DYNAMIC_ID_RE.test(file.markupView) || (file.isHtmlLike && DYNAMIC_ID_SCRIPT_RE.test(script))) {
       signals.hasDynamicIds = true;
+    }
+  }
+  if (/\bdefaultViewTransition\b/.test(all)) signals.hasDefaultViewTransition = true;
+  if (signals.routerSetup === null && TANSTACK_ROUTER_IMPORT_RE.test(all)) {
+    const call = CREATE_ROUTER_CALL_RE.exec(all);
+    if (call !== null) {
+      signals.routerSetup = { file: file.displayPath, line: lineAt(all, call.index) };
     }
   }
 }
@@ -1882,6 +1908,19 @@ function auditProjectSignals(
     });
   }
 
+  // UX-ROUTE-01: the scan holds the router's creation, and no scanned file sets a view transition for route changes.
+  if (signals.routerSetup !== null && !signals.hasDefaultViewTransition) {
+    findings.push({
+      ruleId: "UX-ROUTE-01",
+      severity: "error",
+      category: "motion",
+      file: signals.routerSetup.file,
+      line: signals.routerSetup.line,
+      message: "createRouter() without defaultViewTransition: a change of path swaps the page with no transition.",
+      fix: "Give the router defaultViewTransition with a types function that returns false when pathChanged is false, and cap the cross-fade at 200ms (references/spa-architecture.md §3, Route changes).",
+    });
+  }
+
   // UX-TW4-02: Tailwind v4 variant prefix applied to a plain custom CSS class not registered via @utility.
   if (signals.hasTailwindV4 && signals.tw4PlainClasses.size > 0) {
     auditTailwindV4VariantClasses(files, signals, findings);
@@ -1942,6 +1981,63 @@ function formatTextReport(report: AuditReport): string {
   return lines.join("\n");
 }
 
+/**
+ * The package that marks an SPA as the Pro tier of `references/spa-architecture.md`:
+ * Lite has no router, so a project without it is not checked.
+ */
+const PRO_TIER_MARKER = "@tanstack/react-router";
+
+/**
+ * Packages the Pro tier installs in every app, also when no code uses them yet
+ * (`references/spa-architecture.md` §1, stack table). Keep this list in step with that table.
+ */
+const PRO_TIER_PACKAGES = ["i18next", "vitest", "@playwright/test", "motion"];
+
+/** Returns the nearest package.json at or above `startDir`, or null when there is none. */
+function findPackageJson(startDir: string): string | null {
+  let dir = startDir;
+  while (true) {
+    const candidate = join(dir, "package.json");
+    if (existsSync(candidate)) return candidate;
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+/** Lists the package.json that owns each audit target, each one once. */
+function collectPackageJsonPaths(targets: string[]): string[] {
+  const found = new Set<string>();
+  for (const rawTarget of targets) {
+    const full = resolve(rawTarget);
+    const startDir = statSync(full).isDirectory() ? full : dirname(full);
+    const packageJsonPath = findPackageJson(startDir);
+    if (packageJsonPath !== null) found.add(packageJsonPath);
+  }
+  return [...found];
+}
+
+/** UX-STACK-01: an SPA with the Pro tier's router lists every package the Pro tier installs. */
+function auditProStack(packageJsonPath: string, findings: Finding[]): void {
+  const manifest = JSON.parse(readFileSync(packageJsonPath, "utf8")) as PackageManifest;
+  const installed = { ...manifest.dependencies, ...manifest.devDependencies };
+  if (!(PRO_TIER_MARKER in installed)) return;
+
+  const missing = PRO_TIER_PACKAGES.filter((name) => !(name in installed));
+  if (missing.length === 0) return;
+
+  const rel = relative(process.cwd(), packageJsonPath);
+  findings.push({
+    ruleId: "UX-STACK-01",
+    severity: "error",
+    category: "stack",
+    file: rel && !rel.startsWith("..") ? rel : packageJsonPath,
+    line: null,
+    message: `Pro SPA (it has ${PRO_TIER_MARKER}) without ${missing.join(", ")}: the Pro tier installs them in every app.`,
+    fix: "Install them (references/spa-architecture.md §1). Keep one out only when the user's request says so or an existing project has its own stack, and report that reason.",
+  });
+}
+
 /** Runs the full two-pass static audit pipeline and prints the chosen output format. */
 function main(): number {
   let options: AuditOptions;
@@ -1995,6 +2091,9 @@ function main(): number {
   }
 
   auditProjectSignals(parsedFiles, resolvedProfile, signals, findings);
+  for (const packageJsonPath of collectPackageJsonPaths(options.targets)) {
+    auditProStack(packageJsonPath, findings);
+  }
 
   let errorCount = 0;
   let warnCount = 0;

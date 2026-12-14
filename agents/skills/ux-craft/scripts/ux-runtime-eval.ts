@@ -107,6 +107,14 @@ interface ClippedOverflowSample {
   clientWidth: number;
 }
 
+/** A control whose icon sits on no line of its label, in a container that is neither flex nor grid (RT-LAY-03). */
+interface StrayIconSample {
+  control: string;
+  label: string;
+  /** The nearest ancestor that holds both the icon and the label's text. */
+  holder: string;
+}
+
 /** Page chrome above the first content surface: where that content starts and the visible controls above it. */
 interface ChromeSample {
   /** Document-relative top, in CSS pixels, of the first `[data-slot=sheet|card]` (or `main`). */
@@ -152,6 +160,19 @@ interface SidebarSample {
   unnamedItems: string[];
 }
 
+/** A visible region with `aria-busy="true"`, and how far its skeleton reaches (RT-LOAD-02). */
+interface BusyRegionSample {
+  region: string;
+  /** Visible skeleton bars inside it: `[data-slot='skeleton']`, a class that names a skeleton, or `animate-pulse`. */
+  bars: number;
+  /** Height of the box the skeleton stands in (the nearest card or clipping ancestor), cut to what the viewport shows. Null when the region has no bars or no such box. */
+  boxHeight: number | null;
+  /** Empty space between the lowest bar and the bottom of that box. Null with `boxHeight`. */
+  gapBelow: number | null;
+  /** Distance between the tops of the last two rows of bars; the height of the one row when there is only one. Null with `boxHeight`. */
+  rowPitch: number | null;
+}
+
 /** Rendered DOM/WCAG metrics collected inside `page.evaluate()` for a single viewport/theme state. */
 interface RuntimeStateCapture {
   name: string;
@@ -175,6 +196,8 @@ interface RuntimeStateCapture {
   motionChecks?: MotionCheckSample[];
   darkLuminance?: DarkLuminanceSample | null;
   clippedOverflow?: ClippedOverflowSample[];
+  /** Controls whose icon has dropped off the label's line. Absent in a capture from an older collector. */
+  strayIcons?: StrayIconSample[];
   chrome?: ChromeSample | null;
   filledRegions?: FilledRegionSample[];
   /** Whether the browser supports `corner-shape`; RT-SHP-01 runs only when true. */
@@ -185,6 +208,10 @@ interface RuntimeStateCapture {
   sidebars?: SidebarSample[];
   /** The top nav bar, or null when the page has none. */
   topNav?: TopNavSample | null;
+  /** Visible `[data-slot='sheet']` and `[data-slot='card']` surfaces inside `main` (the body when there is no `main`). */
+  cardCount?: number;
+  /** Visible regions with `aria-busy="true"`. Absent in a capture from an older collector. */
+  busyRegions?: BusyRegionSample[];
   focusVisibleTested?: boolean;
   focusObscured?: boolean;
   consoleErrors?: string[];
@@ -985,6 +1012,98 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
     if (inside > 0) focusObscured = covered === inside;
   }
 
+  // RT-LAY-03: a control whose icon has dropped off the label's line. An icon counts when it is an svg in normal
+  // flow, no taller than the label's line, and its vertical centre lies on no line of the label, while the nearest
+  // ancestor that holds both is neither a flex nor a grid container (a stack built on purpose is one).
+  const strayIcons = [];
+  for (const control of document.querySelectorAll("button, a[href], [role='button'], [role='tab'], [role='menuitem']")) {
+    if (!isVisible(control)) continue;
+    const icons = control.querySelectorAll("svg");
+    if (icons.length === 0) continue;
+    // Lines of the label, leaving out text hidden from sight (a visually hidden span is 1px wide).
+    const labelLines = [];
+    let labelLineHeight = 0;
+    const textWalker = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
+    for (let node = textWalker.nextNode(); node; node = textWalker.nextNode()) {
+      if (!node.textContent.trim()) continue;
+      let shown = true;
+      for (let wrap = node.parentElement; wrap && wrap !== control; wrap = wrap.parentElement) {
+        const wrapRect = wrap.getBoundingClientRect();
+        if (wrapRect.width < 2 || wrapRect.height < 2 || getComputedStyle(wrap).visibility === "hidden") shown = false;
+      }
+      if (!shown) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) {
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        labelLines.push({ top: rect.top, bottom: rect.bottom, node });
+        labelLineHeight = Math.max(labelLineHeight, rect.height);
+      }
+    }
+    if (labelLines.length === 0) continue;
+    for (const icon of icons) {
+      const iconRect = icon.getBoundingClientRect();
+      if (iconRect.width < 1 || iconRect.height < 1 || iconRect.height > labelLineHeight) continue;
+      if (getComputedStyle(icon).visibility === "hidden") continue;
+      const iconMid = (iconRect.top + iconRect.bottom) / 2;
+      if (labelLines.some((line) => iconMid >= line.top && iconMid <= line.bottom)) continue;
+      let holder = icon.parentElement;
+      while (holder !== control && !labelLines.some((line) => holder.contains(line.node))) holder = holder.parentElement;
+      const holderDisplay = getComputedStyle(holder).display;
+      if (holderDisplay.includes("flex") || holderDisplay.includes("grid")) continue;
+      // An icon placed out of flow (a badge, a corner mark) is positioned on purpose.
+      let outOfFlow = false;
+      for (let up = icon; up !== holder; up = up.parentElement) {
+        const position = getComputedStyle(up).position;
+        if (position === "absolute" || position === "fixed") outOfFlow = true;
+      }
+      if (outOfFlow) continue;
+      strayIcons.push({ control: describeEl(control), label: (control.textContent || "").trim().slice(0, 40), holder: describeEl(holder) });
+      break;
+    }
+  }
+
+  // Loading facts (RT-LOAD-01 to RT-LOAD-03): the cards on the page, and each busy region with how far its skeleton reaches.
+  const SKELETON_SELECTOR = "[data-slot='skeleton'], [class*='skeleton' i], [class*='animate-pulse']";
+  const CARD_SELECTOR = "[data-slot='sheet'], [data-slot='card']";
+  const cardScope = document.querySelector("main") || document.body;
+  const cardCount = Array.from(cardScope.querySelectorAll(CARD_SELECTOR)).filter(isVisible).length;
+  const busyRegions = [];
+  for (const region of document.querySelectorAll("[aria-busy='true']")) {
+    if (!isVisible(region)) continue;
+    // A wrapper that holds bars is not a bar itself: only the innermost marked elements count.
+    const marked = Array.from(region.querySelectorAll(SKELETON_SELECTOR));
+    if (region.matches(SKELETON_SELECTOR)) marked.push(region);
+    const bars = marked.filter((el) => isVisible(el) && !el.querySelector(SKELETON_SELECTOR));
+    const sample = { region: describeEl(region), bars: bars.length, boxHeight: null, gapBelow: null, rowPitch: null };
+    busyRegions.push(sample);
+    if (bars.length === 0) continue;
+    // The box the skeleton stands in: the nearest card or clipping ancestor, the region itself included.
+    // A skeleton that stands for the whole page has none; RT-LOAD-03 covers that case.
+    let box = region;
+    while (box && box !== cardScope && box !== document.body && !box.matches(CARD_SELECTOR) && getComputedStyle(box).overflowY === "visible") box = box.parentElement;
+    if (!box || box === cardScope || box === document.body) continue;
+    const boxRect = box.getBoundingClientRect();
+    const boxStyle = getComputedStyle(box);
+    const boxClip = clipBox(box);
+    const boxTop = Math.max(boxRect.top + box.clientTop + parseFloat(boxStyle.paddingTop), boxClip.top, 0);
+    const boxBottom = Math.min(boxRect.top + box.clientTop + box.clientHeight - parseFloat(boxStyle.paddingBottom), boxClip.bottom, window.innerHeight);
+    // Rows of bars: bars whose vertical spans overlap share a row.
+    const barRects = bars.map((bar) => bar.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+    const barRows = [];
+    let lowestBar = -Infinity;
+    for (const rect of barRects) {
+      lowestBar = Math.max(lowestBar, rect.bottom);
+      const lastRow = barRows[barRows.length - 1];
+      if (lastRow && rect.top < lastRow.bottom - 1) lastRow.bottom = Math.max(lastRow.bottom, rect.bottom);
+      else barRows.push({ top: rect.top, bottom: rect.bottom });
+    }
+    const finalRow = barRows[barRows.length - 1];
+    sample.boxHeight = Math.round(boxBottom - boxTop);
+    sample.gapBelow = Math.max(0, Math.round(boxBottom - lowestBar));
+    sample.rowPitch = Math.round(barRows.length > 1 ? finalRow.top - barRows[barRows.length - 2].top : finalRow.bottom - finalRow.top);
+  }
+
   // Uncaught errors and unhandled rejections. The first call on a page installs the listeners and reports
   // nothing (undefined); each later call reports and clears what happened since the call before it.
   let consoleErrors;
@@ -1016,12 +1135,15 @@ const BROWSER_COLLECTOR_SNIPPET = `() => {
     domA11yViolations: domA11yViolations.slice(0, 20),
     darkLuminance,
     clippedOverflow: clippedOverflow.slice(0, 10),
+    strayIcons: strayIcons.slice(0, 10),
     chrome,
     filledRegions: filledRegions.slice(0, 10),
     cornerShapeSupported,
     nonSquircleCorners,
     sidebars,
     topNav,
+    cardCount,
+    busyRegions: busyRegions.slice(0, 10),
   };
 }`;
 
@@ -1115,6 +1237,7 @@ function evaluateState(ctx: StateContext): void {
   checkCornerShape(ctx);
   checkCommandHierarchy(ctx);
   checkNavigation(ctx);
+  checkLoadingState(ctx);
   for (const errMsg of ctx.state.consoleErrors ?? []) {
     ctx.findings.push({
       ruleId: "RT-RUN-01",
@@ -1194,7 +1317,7 @@ function checkCaptureCompleteness(ctx: StateContext): void {
   }
 }
 
-/** RT-LAY-01 overflow, RT-A11Y-02 WCAG 2.5.8 target size, and RT-ERG-01 mobile touch targets. */
+/** RT-LAY-01 overflow, RT-LAY-02 clipped overflow, RT-LAY-03 icon off its label's line, RT-A11Y-02 WCAG 2.5.8 target size, and RT-ERG-01 mobile touch targets. */
 function checkLayoutAndTargets(ctx: StateContext): void {
   const { state, name, findings } = ctx;
   if (state.scrollWidth > state.clientWidth + OVERFLOW_TOLERANCE_PX) {
@@ -1216,6 +1339,16 @@ function checkLayoutAndTargets(ctx: StateContext): void {
         fix: "Find the child wider than this container (often a grid or flex item without min-width: 0 around a wide table) and fit it; clipping hides content and the page-level overflow check.",
       });
     }
+  }
+
+  for (const stray of state.strayIcons ?? []) {
+    findings.push({
+      ruleId: "RT-LAY-03",
+      severity: "error",
+      state: name,
+      message: `Icon of ${stray.control} ("${stray.label}") sits off its label's line; ${stray.holder} holds both and is neither a flex nor a grid container.`,
+      fix: "Lay the icon and the label out in one flex row (inline-flex, align-items: center, a gap, white-space: nowrap). Tailwind's preflight makes every svg display: block, so an icon inside a plain <span> with the text drops to the next line (visual-hierarchy-and-layout.md §4, rule 9).",
+    });
   }
 
   for (const target of state.smallTargets ?? []) {
@@ -1498,6 +1631,88 @@ function checkCommandHierarchy(ctx: StateContext): void {
   }
 }
 
+/** Part of a state's name that marks a capture taken while data was on its way (`loading`, `loading-compose`). */
+const LOADING_STATE = "loading";
+
+/** Part of a state's name that takes the place of `LOADING_STATE` in the loaded capture of the same route (`light-desktop-compose`). */
+const LOADED_STATE = "light-desktop";
+
+/** RT-LOAD-02 fires when the space under a skeleton's last row would hold at least this many more rows. */
+const SKELETON_SPARE_ROWS = 2;
+
+/**
+ * RT-LOAD-01: a loading state has no busy region, so it shows the page after its data arrived.
+ * RT-LOAD-02: a skeleton stops short of the bottom of the box it stands in.
+ */
+function checkLoadingState(ctx: StateContext): void {
+  const { state, name, findings, notChecked } = ctx;
+  if (!name.includes(LOADING_STATE)) return;
+  if (!Array.isArray(state.busyRegions)) {
+    notChecked.push(`RT-LOAD-01/02 not checked (state=${name}): the capture has no busyRegions; capture it again with the current --collector snippet`);
+    return;
+  }
+  if (state.busyRegions.length === 0) {
+    findings.push({
+      ruleId: "RT-LOAD-01",
+      severity: "error",
+      state: name,
+      message: 'No region reports aria-busy="true": the capture shows the page after its data arrived, or the page marks no region as loading.',
+      fix: 'Capture while the data is on its way (delay the mock or throttle the network, then collect as soon as a region is busy), and set aria-busy="true" on each region that waits (runtime-verification.md, state `loading`).',
+    });
+    return;
+  }
+  for (const region of state.busyRegions) {
+    if (region.gapBelow === null || region.rowPitch === null || region.rowPitch <= 0) continue;
+    const spareRows = Math.floor(region.gapBelow / region.rowPitch);
+    if (spareRows < SKELETON_SPARE_ROWS) continue;
+    findings.push({
+      ruleId: "RT-LOAD-02",
+      severity: "error",
+      state: name,
+      message: `Skeleton in ${region.region} stops ${region.gapBelow}px above the bottom of the ${region.boxHeight}px box it stands in: ${spareRows} more row(s) would fit.`,
+      fix: "Render as many skeleton rows as the body's height holds, more than fit, and let the body clip them; never a fixed count (data-dense-operate.md §3, Loading; states-accessibility-and-detox.md §4).",
+    });
+  }
+}
+
+/**
+ * RT-LOAD-03: a loading state shows fewer cards than the loaded state of the same route, so one placeholder
+ * stands in for cards the layout already knows.
+ */
+function checkLoadingAgainstLoaded(states: RuntimeStateCapture[], findings: RuntimeFinding[], notChecked: string[]): void {
+  for (const state of states) {
+    const name = state.name || "default";
+    if (!name.includes(LOADING_STATE)) continue;
+    const loadedName = name.replace(LOADING_STATE, LOADED_STATE);
+    const loaded = states.find((other) => other.name === loadedName);
+    if (!loaded || typeof loaded.cardCount !== "number" || typeof state.cardCount !== "number") {
+      notChecked.push(`RT-LOAD-03 not checked (state=${name}): no state named ${loadedName} with a card count to compare it with`);
+      continue;
+    }
+    if (state.cardCount >= loaded.cardCount) continue;
+    findings.push({
+      ruleId: "RT-LOAD-03",
+      severity: "error",
+      state: name,
+      message: `${name} shows ${state.cardCount} card(s) where ${loadedName} shows ${loaded.cardCount}: a placeholder stands in for cards the layout already knows.`,
+      fix: "Draw every card at its place and size while it loads, with a real frame and header and its own skeleton in the body; never return one placeholder for the page (workspace-layout.md §6; states-accessibility-and-detox.md §4).",
+    });
+  }
+}
+
+/** Lists each loaded route that has no loading capture, once the capture holds any loading state; with none at all, `noteUncapturedStates` reports it. */
+function noteRoutesWithoutLoadingCapture(states: RuntimeStateCapture[], notChecked: string[]): void {
+  const names = states.map((s) => s.name || "default");
+  if (!names.some((name) => name.includes(LOADING_STATE))) return;
+  for (const name of names) {
+    if (!name.includes(LOADED_STATE)) continue;
+    const loadingName = name.replace(LOADED_STATE, LOADING_STATE);
+    if (!names.includes(loadingName)) {
+      notChecked.push(`Loading not captured for ${name}: capture ${loadingName}, or report that the route loads no data`);
+    }
+  }
+}
+
 /** Lists checks no state could feed: RT-A11Y-05 needs a focused element, RT-RUN-01 needs consoleErrors. */
 function noteUncollectedChecks(states: RuntimeStateCapture[], notChecked: string[]): void {
   if (!states.some((s) => typeof s.focusObscured === "boolean")) {
@@ -1633,8 +1848,10 @@ function main(): number {
     });
   }
 
+  checkLoadingAgainstLoaded(bundle.states, findings, notChecked);
   noteUncollectedChecks(bundle.states, notChecked);
   noteUncapturedStates(bundle.states, notChecked);
+  noteRoutesWithoutLoadingCapture(bundle.states, notChecked);
   if (opts.skipScreenshotFs) {
     notChecked.push("RT-EVID-02/03 not checked: --skip-screenshot-fs skipped the screenshot files; confirm you Read every state's screenshot in the session, else report the screenshot review as not run");
   }
