@@ -28,6 +28,7 @@ Sections 1 to 5 describe Pro. Lite differs in these points only; every other rul
 
 | Concern | Package | Lite |
 | :--- | :--- | :--- |
+| Package manager and runner | `bun`: `bun install` and `bun add` to install, `bunx` to run a package without installing it (the `shadcn` CLI, a one-off tool); configuration in `bunfig.toml`, lock file `bun.lock` | yes |
 | Build and dev server | `vite` 8 or later, with `@vitejs/plugin-react` | yes |
 | UI | `react`, `react-dom` | yes |
 | Language | `typescript` 7 or later, `strict: true`; type-check with `tsc --noEmit` | yes |
@@ -43,7 +44,7 @@ Sections 1 to 5 describe Pro. Lite differs in these points only; every other rul
 | Shader effects | `shaders` (`shaders/react`), only on Persuade or Experience surfaces, with the guardrails in `library-selection.md` §4 | as in Pro |
 | Lint and format | `oxlint`, `oxfmt` | yes |
 
-- **Versions**: install each package at its npm `latest` dist-tag. Never use a prerelease tag or version (`alpha`, `beta`, `rc`, `next`, `canary`, or a version with a `-` suffix). Check with `npm view <package> dist-tags` before installing. If `latest` is below a minimum in the table, stop and report it. `oxfmt` is the one exception the user chose: install its `latest` even while its project still calls it beta (a 0.x version).
+- **Versions**: install each package at its npm `latest` dist-tag. Never use a prerelease tag or version (`alpha`, `beta`, `rc`, `next`, `canary`, or a version with a `-` suffix). Check with `bun info <package> dist-tags` before installing. If `latest` is below a minimum in the table, stop and report it. `oxfmt` is the one exception the user chose: install its `latest` even while its project still calls it beta (a 0.x version).
 - **Dependency gate**: this table names these packages for the gate in `library-selection.md` §1, so a new SPA installs them without asking again: all of them in Pro, each as its Lite column says in Lite. Any other package still goes through the gate.
 
 ---

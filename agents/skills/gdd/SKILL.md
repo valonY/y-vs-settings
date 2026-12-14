@@ -98,6 +98,7 @@ Name the proof of each done-condition before planning the work.
 
 - **Execution order lives in `Plan`.** Write a brief `step -> verify` list split by verifiable outcome, each step naming the ID(s) it serves. Omit steps that serve no ID and filler lines ("handle edge cases", "clean up as needed").
 - **Look before you build.** Before creating any helper, module, config key, or dependency, search the repository first, then existing dependencies. Reuse, then extend, then build, matching the nearest existing example for naming, error handling, and tests. A new dependency is a one-way door.
+- **Default tooling.** Where the repository sets none: `bun` as the package manager, `bunx` to run a package without installing it, `bunfig.toml` for its configuration and `bun.lock` as the lock file. A repository that already has a package manager keeps it.
 - **Order by what can change the plan:** first the step that could disprove the approach, then the thinnest end-to-end slice making one ID true, then the next ID. Never build layer by layer toward a first observation at the end.
 - **Sibling skills (with native fallbacks):**
   - `/code-change` for code edits, per `~/.claude/rules/` (if unavailable: run the minimal scoped red→green edit directly).
