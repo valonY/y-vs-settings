@@ -50,7 +50,8 @@ export class Judge {
 
   /**
    * Judges one pair in both orders and reconciles the two verdicts. Null when a judge session ended
-   * without a result or with an error: no verdict, so the pair is judged again next time.
+   * without a result or with an error, or its reply is not JSON or gives a criterion no valid pick: no
+   * verdict, so the pair is judged again next time.
    */
   compare(item: TaskCase, baseline: Packet, candidate: Packet): JudgedPair | null {
     const first = this.#ask(item, baseline, candidate);
@@ -79,7 +80,9 @@ export class Judge {
       tools: "",
     });
     const parsed = parseVerdict(session.answer);
-    return { ...parsed, cost: session.result.cost_usd ?? 0, failed: session.result.subtype === "missing" || session.result.is_error };
+    // A reply that is not JSON, or that gives a criterion no valid pick, is no verdict: it must not read as a tie.
+    const unread = parsed === null || item.judge.some((id) => !(id in parsed.picks));
+    return { picks: parsed?.picks ?? {}, reasons: parsed?.reasons ?? {}, cost: session.result.cost_usd ?? 0, failed: unread || session.result.subtype === "missing" || session.result.is_error };
   }
 }
 
@@ -125,21 +128,24 @@ function fence(text: string): string {
   return `<<<<<<\n${text.split("<<<<<<").join("<<< <<<").split(">>>>>>").join(">>> >>>")}\n>>>>>>`;
 }
 
-/** Reads the judge's JSON reply; a reply that does not parse gives no picks (all ties). */
-function parseVerdict(answer: string): { picks: Record<string, string>; reasons: Record<string, string> } {
+/** Reads the judge's JSON reply, keeping the criteria that have a valid pick ("1", "2" or "tie"); null when the reply holds no JSON object. */
+function parseVerdict(answer: string): { picks: Record<string, string>; reasons: Record<string, string> } | null {
   const picks: Record<string, string> = {};
   const reasons: Record<string, string> = {};
   const start = answer.indexOf("{");
   const end = answer.lastIndexOf("}");
-  if (start < 0 || end <= start) return { picks, reasons };
+  if (start < 0 || end <= start) return null;
   try {
     const parsed = JSON.parse(answer.slice(start, end + 1)) as Record<string, { winner?: unknown; reason?: unknown }>;
     for (const [id, value] of Object.entries(parsed)) {
-      picks[id] = String(value?.winner ?? "tie");
+      // A missing or unknown `winner` leaves the criterion out, which `#ask` reads as no verdict: it must not turn into a tie.
+      const winner = String(value?.winner);
+      if (winner !== "1" && winner !== "2" && winner !== "tie") continue;
+      picks[id] = winner;
       reasons[id] = String(value?.reason ?? "").slice(0, 300);
     }
   } catch {
-    // An unreadable reply counts as a tie on every criterion.
+    return null;
   }
   return { picks, reasons };
 }
