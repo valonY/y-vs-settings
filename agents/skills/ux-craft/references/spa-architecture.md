@@ -100,6 +100,8 @@ src/
 ## 3. Rules
 
 - **Dependency direction**: one way. `constants`, `utils`, `locale` → `errors` → `stores` → `client` → `services` → `mocks` → `hooks`, `context` → `components` → `layouts` → `pages` → `routes`. A folder imports only from the folders before it, and from one beside it when that forms no cycle; `styles` and `assets` are imported anywhere. Only `services/` and a page's `apis/` call `client`. A page imports nothing from a page outside its own folder. The shared folders import no page. A route file holds the route's options and none of the page's logic: the page as its component, `validateSearch`, `loaderDeps`, a `loader` that starts the page's queries with the options from `hooks/request/`, and the `pendingComponent` and `errorComponent` (Loading and errors, below).
+The rules in `~/.claude/rules/` (code style, one implementation per job, complexity and function-length limits, the format, lint and type-check gate after every round, test cases before a commit) bind every file written here. They load when a matching source file is read or edited; in a new project, read them before writing the first file.
+
 - **One home per kind of state**:
 
 | State | Home |

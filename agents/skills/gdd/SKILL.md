@@ -104,7 +104,7 @@ Name the proof of each done-condition before planning the work.
 - **Look before you build.** Before creating any helper, module, config key, or dependency, search the repository first, then existing dependencies. Reuse, then extend, then build, matching the nearest existing example for naming, error handling, and tests. A new dependency is a one-way door.
 - **Order by what can change the plan:** first the step that could disprove the approach, then the thinnest end-to-end slice making one ID true, then the next ID. Never build layer by layer toward a first observation at the end.
 - **Sibling skills (with native fallbacks):**
-  - `/code-change` for code edits (if unavailable: run the minimal scoped red→green edit directly).
+  - `/code-change` for code edits, per `~/.claude/rules/` (if unavailable: run the minimal scoped red→green edit directly).
   - `/handoff` for subagent delegation or cross-session transfer (if unavailable: the handoff fields of `AGENTS.md` inline).
   - `/ux-craft` for a user interface; before the contract, read its `references/with-gdd.md`.
   - `/conventional-commits` for commits, only when the user asks.

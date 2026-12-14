@@ -12,7 +12,7 @@ Read this when a UI work item runs under `/gdd`: the user started it with `/gdd`
 2. **Contract** (`/gdd` Section 2). One done-condition per job a user does on the page, each with the proof Section 2 below gives it.
 3. **Brief** (SKILL.md Section 2). Line 2 takes its jobs from the contract's done-conditions, cites their IDs and adds no job.
 4. **Static preview and its approval**, for a new page or app (`static-preview.md`).
-5. **Build one job at a time** through `/code-change`: write that job's test and see it fail (the page does not do the job yet), build until it passes, then take the next job. No test is written ahead of its job.
+5. **Build one job at a time** through `/code-change`, with the code written to the rules in `~/.claude/rules/`: write that job's test and see it fail (the page does not do the job yet), build until it passes, then take the next job. No test is written ahead of its job.
 6. **Checks**: SKILL.md Sections 5 and 6.
 7. **Close**: Section 3 below.
 

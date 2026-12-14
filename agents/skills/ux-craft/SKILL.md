@@ -12,7 +12,7 @@ argument-hint: "[build|polish|review|rsi] [file, directory, or UI goal]"
 
 # UX Craft
 
-This skill adds UI/UX craft and engineering procedure to the global `AGENTS.md` and ranks as Discipline (default). Where this file and `AGENTS.md` differ, `AGENTS.md` wins. When writing or changing code, `/code-change` owns the test-first and minimal-edit workflow; this skill governs the UI itself, its visual verification and a new SPA's default stack and structure.
+This skill adds UI/UX craft and engineering procedure to the global `AGENTS.md` and ranks as Discipline (default). Where this file and `AGENTS.md` differ, `AGENTS.md` wins. When writing or changing code, `/code-change` owns the test-first and minimal-edit workflow and `~/.claude/rules/` the code's style, limits and gates; this skill governs the UI itself, its visual verification and a new SPA's default stack and structure.
 
 **Defaults, not law.** The user's request, the project's brand and its existing design system override every aesthetic default here and in the references: palettes, colours, shadow recipes, type scales, the decorative patterns it avoids. The defaults apply to a new build that has none of these; there a default may yield to a better fit for this audience and its jobs when Brief line 2 names the reason. Accessibility (WCAG 2.2 AA), safe DOM, the ARIA/`tabIndex`/`dataset` contracts, Tailwind v4 cascade safety, the dependency confirmation gate, continuous squircle corners, the drawer/modal split and the navigation rules (sticky top bar, sidebar only as a second level) are not defaults.
 
