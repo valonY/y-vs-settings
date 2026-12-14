@@ -14,7 +14,7 @@ These mappings are defaults for a new build. The user's request, the project's b
 | **Layered glass (controls layer only)** | Z1 solid / quiet reading card + Z2 micro-grain acrylic + Z3 clear-cut controls | Keep `.glassEffect()` off the content layer; use `.glassEffect()` + `GlassEffectContainer(spacing:)` only on top-layer controls | `expo-blur` (`BlurView`) only on overlays and bottom bars + `1px` inner stroke | `BackdropFilter` + `ImageFilter.blur` only on overlays and navigation; do not wrap long list items in it |
 | **Soft scroll edges** | Soft top/bottom gradient masks (`pointer-events: none`) | `.scrollEdgeEffectStyle(.soft, for: .all)` | Transparent top/bottom `LinearGradient` masks | `ShaderMask` edge fade |
 | **Floating bottom bar shrinks on scroll** | Listen to scroll direction and switch to a compact state | `TabView { ... }.tabBarMinimizeBehavior(.onScrollDown)` | `useAnimatedScrollHandler` drives capsule height and opacity | `NotificationListener<UserScrollNotification>` + spring container |
-| **Concentric radii & squircles** | `R_inner = max(0, R_outer - p)` + `@supports (corner-shape: squircle)` | `.clipShape(.rect(corners: .concentric))` | Compute `outer - padding` by hand + `borderCurve: 'continuous'` | `ContinuousRectangleBorder` + `outer - padding` |
+| **Concentric radii & continuous (squircle) corners, required** | `R_inner = max(0, R_outer - p)` + `corner-shape: squircle` in the base layer; true circles `round` (`surfaces-and-materials.md` §6) | `RoundedRectangle(cornerRadius: r, style: .continuous)` / `.rect(cornerRadius: r, style: .continuous)`; nested shapes `.clipShape(.rect(corners: .concentric))` | Compute `outer - padding` by hand + `borderCurve: 'continuous'` (iOS 13+ only; Android draws circular corners) | `RoundedSuperellipseBorder` (Flutter 3.32+; check web builds) + `outer - padding`; not `ContinuousRectangleBorder`, which does not match the iOS shape |
 | **Two families of interruptible springs** | `SpringDriver` (`effectsSmooth` / `spatialSnappy` / `spatialDroplet`) | `.smooth` / `.snappy` / `.bouncy` (WWDC23) | `withSpring(val, { damping, stiffness, velocity })` (avoid mechanical `Animated.timing` for gesture snap-back) | `SpringSimulation(SpringDescription(...))` |
 | **Velocity projection** | `projectVelocity(v, 0.998)` | `UIScrollView.DecelerationRate.normal` | `withDecay({ velocity, deceleration: 0.998 })` | `BouncingScrollPhysics` / `ClampingScrollSimulation` |
 | **Multi-detent draggable sheet** | Spring sheet + underlying page scales to `scale(0.95)` + close button / Esc | `.sheet` + `.presentationDetents([.medium, .large])` | `@gorhom/bottom-sheet` + `useAnimatedStyle` | `DraggableScrollableSheet` / `showModalBottomSheet` |
@@ -108,7 +108,7 @@ CustomScrollView(
       itemBuilder: (context, index) => Hero(
         tag: 'task-${items[index].id}',
         child: Material(
-          shape: ContinuousRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(20)),
           child: TaskRowTile(item: items[index]),
         ),
       ),

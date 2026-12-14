@@ -336,3 +336,36 @@ Adapted from `app-craft-clear` V5C + Apple HIG Liquid Glass + Fluent 2 Mica/Acry
   }
 }
 ```
+
+---
+
+## 6. Continuous Corners: `corner-shape: squircle` (Required)
+
+Every rounded rectangle uses continuous curvature: the curve eases into the straight edge instead of meeting it with a sudden change in curvature, as Apple's continuous corners and Figma's corner smoothing do. Unlike the colours and shadows above, this is not a default: it applies to every build, including one on an existing design system. There it keeps the system's radius tokens and changes only the curve of each corner.
+
+- **How it works**: `corner-shape` changes the curve of an existing `border-radius`; with no radius, or a radius of 0, it does nothing. `squircle` equals `superellipse(2)`; `round`, the browser default, is `superellipse(1)`. Set it once for the whole page in the base layer instead of per component, and stamp `data-shape="circle"` on true circles (avatars, radio dots, status dots, spinners, round icon buttons), which stay circles. A pill keeps the squircle and gets continuous ends.
+
+```css
+@layer base {
+  *, ::before, ::after { corner-shape: squircle; }
+  [data-shape="circle"] { corner-shape: round; }
+}
+```
+
+- **What follows the shape**: background, border, outline (so focus rings), box-shadow, overflow clipping and `backdrop-filter` all follow the corner shape, so shadows, focus rings and clipped media need no extra work. The hit area stays the rectangle.
+- **Radius**: at the same `border-radius`, a squircle corner reads tighter than a round one, because its curve stays inside the same corner box. Judge it in the screenshot. When a surface looks sharper than intended, raise its radius one step, inside `@supports (corner-shape: squircle)`, so browsers without support keep the round radius the design was made with:
+
+```css
+:root { --radius-card: 16px; }
+@supports (corner-shape: squircle) {
+  :root { --radius-card: 20px; }
+}
+```
+
+- **Concentric corners**: compute radii as usual (`R_inner = max(0, R_outer - padding)`, `visual-hierarchy-and-layout.md` §3). With both corners squircle, the inner curve stays parallel to the outer one.
+- **Support and fallback**: Chromium browsers support `corner-shape` from Chrome 139; check current Firefox and Safari support (caniuse `corner-shape`) instead of assuming it. A browser without support draws the plain `border-radius`, and that is the fallback: no banner and no script.
+- **Never fake it** on UI surfaces with `clip-path`, `mask`, SVG paths or paint worklets: borders do not follow a clip path, shadows get cut off, and focus outlines are clipped away.
+- **Motion**: `corner-shape` interpolates through its `superellipse()` values, so a state change may transition it (for example, a square selection softening into a squircle), within the motion limits in SKILL.md.
+- **Tailwind v4**: core Tailwind has no `corner-shape` utility. Use the base-layer rule above, or register one with `@utility corner-squircle { corner-shape: squircle; }`. A corner-shape plugin is a new dependency and goes through the confirmation gate.
+- **Native**: `native-and-cross-platform.md` §1 maps this rule to SwiftUI, React Native and Flutter.
+- **Check**: in a browser that supports `corner-shape`, `ux-runtime-eval.ts` reports `RT-SHP-01` for a visible rounded element whose rounded corners are not squircle; true circles are skipped.

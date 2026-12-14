@@ -22,7 +22,7 @@ Most rules here are accessibility, security or correctness contracts and stay bi
 | **Multi-step wizard (Stepper)** | `<nav aria-label="...">` + `<ol>` | Current step item: `aria-current="step"`; give completed or locked steps clear status text | Use `aria-current="page"` for the current page in navigation and `aria-current="step"` for step progress (do not misuse `aria-selected`) |
 | **Form fields and validation** | Explicit `<label htmlFor="id">` + `<input id="id" name="...">` | Set `aria-invalid="true"` only **after validation fails** (never mark an untouched empty field invalid); bind `aria-describedby="<hintOrErrId>"`; required fields get `required` / `aria-required="true"` | The element that `aria-describedby` points to must exist in the DOM; **do not use `aria-invalid="error"`** (valid values are only `true`/`false`/`grammar`/`spelling`) |
 | **Async status and notifications** | Pre-mounted status container (`role="status"` or `aria-live="polite"`) | Routine feedback `aria-live="polite" aria-atomic="true"`; form/button in flight `aria-busy="true"` | **Sara Soueidan's rule**: the `aria-live` container must already exist in the DOM at initial page load and **must never use `display: none` or `aria-hidden="true"`** (hide it visually with `.sr-only`); use `polite` 95% of the time, `assertive` only for critical timeouts or blocking errors |
-| **Modal / drawer** | Native `<dialog>` or `role="dialog" aria-modal="true"` | `aria-labelledby="<titleId>"` (optional `aria-describedby`) | When open, put the HTML **`inert`** attribute on the main background container to isolate keyboard and screen reader; on close, return focus to the trigger button |
+| **Modal dialog / modal drawer** | Native `<dialog>` opened with `showModal()`, or `role="dialog" aria-modal="true"` | `aria-labelledby="<titleId>"` (optional `aria-describedby`) | When open, the page behind is **`inert`** (`showModal()` does this; a custom dialog sets `inert` on the main background container) to isolate keyboard and screen reader; on close, return focus to the trigger button. A non-modal drawer (preview or inspect) leaves the page usable: no `inert`, no focus trap (`overlays-drawer-and-modal.md` §2) |
 | **Icon buttons and decorative elements** | An icon-only `<button>` requires `aria-label`; its inner `<svg>` gets `aria-hidden="true" focusable="false"` | Use `aria-hidden="true"` only on purely visual decoration | **Top accessibility trap (Scott O'Hara)**: **never put `aria-hidden="true"` on a focusable element (`button`/`a`/`input`/`tabindex="0"`) or on its ancestor**. When you need to block interaction and hide from screen readers together, use **`inert`** |
 
 ---
@@ -34,7 +34,7 @@ Most rules here are accessibility, security or correctness contracts and stay bi
    - Not part of the sequential `Tab` cycle, but JS can call `.focus()` on it.
    - Typical uses: the new step's `<h1>` after a wizard step change, a modal container, an error summary, a skip-link target `<main id="main" tabindex="-1">`, and the inactive items in roving `tabIndex`.
 3. **`tabindex="0"` (join the natural Tab order sparingly)**:
-   - Use it only for: a custom control that is not natively focusable but has a full role and `Enter`/`Space` keyboard handling, the single active item in roving `tabIndex`, or a scrollable code/preview region that the keyboard must scroll (`overflow: auto` + `aria-label`).
+   - Use it only for: a custom control that is not natively focusable but has a full role and `Enter`/`Space` keyboard handling, the single active item in roving `tabIndex`, or a scroll region that the keyboard must scroll on its own and that holds no focusable element: a code or preview block, a read-only table, a log, a drawer body (`overflow: auto` or a `ScrollArea` viewport, with an `aria-label`).
 4. **Composite widgets must implement roving `tabIndex` (WAI-ARIA APG)**:
    - Applies to `role="tablist"`, `role="radiogroup"`, `role="toolbar"` and `role="menu"` (with 2+ options).
    - **Single entry rule**: the group has **exactly 1** element with `tabindex="0"` (the current selected or active item); all siblings are `tabindex="-1"`. One `Tab` enters the group and one more `Tab` leaves it, without tabbing through each item.
@@ -94,7 +94,24 @@ Taken from **Radix UI**, **Base UI**, **React Aria**, **Zag.js / Ark UI** and **
 Form rules (Vercel WIG):
 - **Never pre-disable the Submit button before the first attempt**. Let the user click and see clear inline errors, with focus moved to the first invalid field. Disable it + `aria-busy="true"` only while the request is in flight.
 - **Never block keyboard input or paste (`onPaste` + `preventDefault`)**.
-- Give fields `name`, `type`, `autocomplete` (`autocomplete="off"` + `spellCheck={false}` for non-auth or technical fields), a visible `<label>` outside the input, and mobile inputs `>= 16px`.
+- Give fields `name`, `type`, `autocomplete` (`autocomplete="off"` + `spellCheck={false}` for non-auth or technical fields), `inputmode` for the keyboard the value needs, a visible `<label>` outside the input, and mobile inputs `>= 16px`.
+- Enter submits a single-line form; Ctrl/Cmd+Enter submits a textarea.
+- Leaving a form or editor with unsaved changes asks first, or keeps a draft the user gets back.
+
+Feedback and response time (Doherty threshold, Vercel WIG):
+- **Respond at once**: every press shows a visible change right away (pressed, selected or loading), well inside 100ms.
+- **Show progress past about 400ms**: where the user acted, not as a full-page block. A button keeps its label and adds a spinner; loading rows are skeletons at the final row height; a long job says what is happening and lets the user cancel or keep working.
+- **Optimistic changes**: a change the server will very likely accept (toggle, rename, reorder, save a filter) shows its result at once, reconciles on the response, and on failure rolls back with a message and Retry. Delete shows the result at once with Undo in a toast instead of waiting behind a confirmation.
+- **Partial loading**: one slow panel never blocks the rest of the page.
+
+Discoverability and recovery:
+- **No hidden essentials**: an action someone needs to finish a job is visible or in a labelled menu, and works by keyboard and touch. It is never available only on hover, only by right-click, or only by a gesture; hover may reveal a shortcut that also exists elsewhere.
+- **Honest affordance**: what looks clickable is clickable, and what is clickable looks it (cursor, hover and focus states). Navigation uses real links, so open-in-new-tab works.
+- **No dead ends**: every empty, error, no-match and success state says what happened and offers the next step.
+
+Locale and long content:
+- **Formats**: format dates, times, numbers and currency with `Intl` for the user's locale, or with the product's fixed convention when the Reference Inventory shows one. Keep a value and its unit together with a non-breaking space (`10 MB`).
+- **Long content**: names, IDs and labels two to three times longer than the sample data wrap or truncate with the full value reachable by hover, focus and touch, and never push the layout sideways.
 
 ---
 
