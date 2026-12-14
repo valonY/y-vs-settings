@@ -3,7 +3,7 @@
 // Scans one or more files or directories (.html, .htm, .css, .scss, .tsx, .jsx, .vue, .svelte,
 // .ts, .js, .mjs, .cjs) in two passes: per-file line-accurate checks and cross-file project checks.
 // Read-only: writes no files and uses zero third-party dependencies.
-// Runs on Bun and on Node 24+ (uses only type-strippable TypeScript syntax).
+// Written in TypeScript; runs on Bun only.
 //
 // Usage:
 //   bun ux-audit.ts <file-or-dir...> [--profile auto|web|mobile|desktop|glass]
@@ -126,6 +126,7 @@ interface ProjectSignals {
   hasRazorRim: boolean;
   hasCssMotion: boolean;
   hasCssReducedMotion: boolean;
+  /** A requestAnimationFrame callback schedules itself again (an animation loop); one-shot calls do not count. */
   hasRafLoop: boolean;
   hasJsReducedMotion: boolean;
   hasOutlineNone: boolean;
@@ -279,6 +280,67 @@ const HIGH_SAT_RADIAL_RE =
  */
 const UNSAFE_HTML_RE =
   /\.innerHTML\s*\+?=(?!=)\s*(?:[^;\n]*(?:\bvalue\b|\bquery\b|\binput\b|\braw\b|\bprompt\b|location\.)|`[^`]*\$\{(?!\s*(?:escHtml|escapeHtml|sanitize|DOMPurify\.sanitize|Number|parseInt)\s*\())|dangerouslySetInnerHTML\s*=\s*\{\{\s*__html\s*:\s*(?!\s*(?:escHtml|escapeHtml|sanitize|DOMPurify\.sanitize)\s*\()/gi;
+
+/** A requestAnimationFrame call whose first argument is a name or member path (`tick`, `this.tick.bind(this)`). */
+const RAF_NAMED_CALL_RE = /\brequestAnimationFrame\s*\(\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)/g;
+
+/**
+ * True when a requestAnimationFrame callback schedules itself again: a function or method named N
+ * whose body calls requestAnimationFrame(N), `this.N` or `this.N.bind(this)`. Calls with an inline
+ * callback that never re-schedules (one-shot, or a double rAF to reach the next paint) are not loops.
+ */
+function hasSelfSchedulingRaf(script: string): boolean {
+  for (const match of script.matchAll(RAF_NAMED_CALL_RE)) {
+    const name = rafCallbackName(match[1]);
+    if (!name) continue;
+    const callsItself = new RegExp(`\\brequestAnimationFrame\\s*\\(\\s*(?:this\\.)?${escapeRegExp(name)}\\b`);
+    for (const body of functionBodiesNamed(script, name)) {
+      if (callsItself.test(body)) return true;
+    }
+  }
+  return false;
+}
+
+/** Callback name from a call argument path: `this.tick.bind` gives `tick`; `function` and `async` give null. */
+function rafCallbackName(path: string): string | null {
+  const parts = path.split(".").filter((part) => part !== "this" && part !== "bind");
+  const name = parts[parts.length - 1];
+  return name && name !== "function" && name !== "async" ? name : null;
+}
+
+/** Escapes regular-expression metacharacters (identifiers may contain `$`). */
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Bodies of every function or method named `name`: `function name(...) {`, `name = (...) => {`,
+ * `name = function (...) {`, and method shorthand `name(...) {`.
+ */
+function functionBodiesNamed(script: string, name: string): string[] {
+  const id = escapeRegExp(name);
+  const declaration = new RegExp(
+    `\\bfunction\\s+${id}\\s*\\([^)]*\\)\\s*\\{` +
+      `|\\b${id}\\s*=\\s*(?:async\\s+)?(?:function\\b[^(]*\\([^)]*\\)|\\([^)]*\\)\\s*=>|[A-Za-z_$][\\w$]*\\s*=>)\\s*\\{` +
+      `|(?:^|[\\s;{},])(?:async\\s+)?${id}\\s*\\([^)]*\\)\\s*\\{`,
+    "g",
+  );
+  const bodies: string[] = [];
+  for (const match of script.matchAll(declaration)) {
+    bodies.push(blockAt(script, (match.index ?? 0) + match[0].length - 1));
+  }
+  return bodies;
+}
+
+/** Text inside the brace block whose `{` sits at `open`, or "" when the braces do not balance. */
+function blockAt(script: string, open: number): string {
+  let depth = 0;
+  for (let i = open; i < script.length; i++) {
+    if (script[i] === "{") depth++;
+    else if (script[i] === "}" && --depth === 0) return script.slice(open + 1, i);
+  }
+  return "";
+}
 
 /** Prints CLI usage text to stdout. */
 function printHelp(): void {
@@ -871,7 +933,7 @@ function collectFileSignals(file: ParsedFile, signals: ProjectSignals): void {
   ) {
     signals.hasCssReducedMotion = true;
   }
-  if (/\brequestAnimationFrame\s*\(/i.test(script)) {
+  if (hasSelfSchedulingRaf(script)) {
     signals.hasRafLoop = true;
   }
   if (/prefers-reduced-motion/i.test(script)) {
