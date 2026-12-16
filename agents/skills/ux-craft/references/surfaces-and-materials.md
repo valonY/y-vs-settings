@@ -50,7 +50,7 @@ Rewriting `border: 1px solid` as `box-shadow: 0 0 0 1px rgba(..., 0.13)` or `0 0
    - **Dark-mode lightness floor and sheen (avoid a flat black canvas)**:
      - Reference the dark lightness steps of Apple macOS (`#1C1C1E → #2C2C2E → #3A3A3C`), Clerk (`#131316 → #212126 → #2F3037`) and Material Design 3. **By default, do not drop the dark canvas to pure black `#000000`–`#0D0E12`**: it causes text halation, shadows disappear, and all cards merge into one black area;
      - By default, start the canvas at **graphite (`#15171E`–`#181B23`)** and step each raised surface up by a visible **+5%–8% lightness** (canvas `#171920` → primary sheet `#21242E` → raised thumb or selected card `#2C303D`; recessed field fill `#1A1D26`, lifting to `#262A36` on focus). Add a **top sheen (`linear-gradient(180deg, rgba(255,255,255,0.035), transparent)`) + a top `inset 0 1px 0 rgba(255,255,255,0.10)` specular line + a deep diffused ambient shadow**;
-   - **Top-light finish (avoid flat matte blocks)**: By default, give primary buttons and raised controls more than a flat fill: **a faint top-to-bottom 4%–6% gradient** (soft overhead light on a slightly curved key), **a top `inset 0 1px 0.5px rgba(255,255,255,0.22)` catchlight**, **slight darkening at the bottom**, and **a same-hue diffused drop shadow**;
+   - **Top-light finish (avoid flat matte blocks)**: By default, give primary buttons and raised controls more than a flat fill: **a faint top-to-bottom 4%–6% gradient** (soft overhead light on a slightly curved key), **a top `inset 0 1px 0.5px rgba(255,255,255,0.22)` catchlight**, and **slight darkening at the bottom**, all inside the control. A filled primary button takes **no outer drop shadow or same-hue glow, at rest or on hover**: under it the glow makes the button look as if it floats above the surface. Raised neutral controls keep their soft neutral shadow;
    - **Forced high-contrast fallback (the one place this default adds `border` back)**: Under `@media (forced-colors: active)` and `@media (prefers-contrast: more)` the system strips or weakens `box-shadow`. You must add `1px solid CanvasText` / `ButtonText` back inside these media queries.
 
 ---
@@ -89,16 +89,13 @@ The default baseline below uses "cool porcelain white + jade green accent (light
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
     0 2px 6px hsl(var(--shadow-hsl) / 0.07),
     0 12px 26px -8px hsl(var(--shadow-hsl) / 0.14);
+  /* Primary button: catchlight and bottom edge inside the fill only; no drop shadow, so it sits on the surface */
   --shadow-primary:
     inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
-    inset 0 -1px 1px rgba(4, 47, 36, 0.24),
-    0 2px 4px rgba(11, 122, 86, 0.22),
-    0 10px 24px -6px rgba(11, 122, 86, 0.36);
+    inset 0 -1px 1px rgba(4, 47, 36, 0.24);
   --shadow-primary-hover:
     inset 0 1px 0.5px rgba(255, 255, 255, 0.34),
-    inset 0 -1px 1px rgba(4, 47, 36, 0.26),
-    0 4px 8px rgba(11, 122, 86, 0.26),
-    0 14px 30px -6px rgba(11, 122, 86, 0.44);
+    inset 0 -1px 1px rgba(4, 47, 36, 0.26);
 
   /* Field edge drawn by an inner shadow (top shade + soft rim), and focus-lift diffused shadows */
   --shadow-well:
@@ -175,16 +172,13 @@ The default baseline below uses "cool porcelain white + jade green accent (light
   --shadow-raised-hover:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
     0 10px 26px -6px rgba(6, 8, 12, 0.52);
+  /* Primary button: inside light only, as in light mode; no drop shadow or accent glow */
   --shadow-primary:
     inset 0 1px 0.5px rgba(255, 255, 255, 0.32),
-    inset 0 -1px 1px rgba(4, 42, 32, 0.30),
-    0 2px 6px rgba(0, 0, 0, 0.28),
-    0 10px 26px -6px rgba(34, 211, 155, 0.30);
+    inset 0 -1px 1px rgba(4, 42, 32, 0.30);
   --shadow-primary-hover:
     inset 0 1px 0.5px rgba(255, 255, 255, 0.42),
-    inset 0 -1px 1px rgba(4, 42, 32, 0.30),
-    0 4px 10px rgba(0, 0, 0, 0.32),
-    0 14px 32px -6px rgba(34, 211, 155, 0.38);
+    inset 0 -1px 1px rgba(4, 42, 32, 0.30);
   --shadow-well:
     inset 0 1.5px 3.5px rgba(6, 8, 12, 0.50),
     inset 0 0 1.5px rgba(6, 8, 12, 0.70),
