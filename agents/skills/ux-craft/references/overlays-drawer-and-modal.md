@@ -14,7 +14,7 @@ An overlay takes the user away from the page they were working on. Choose the li
 | Change one value already shown on the page (a cell, a status, a title) | Inline edit or an anchored popover, no overlay |
 | Pick from a short list, open a menu, show a hint | Popover or menu anchored to its trigger |
 | A primary or long task: several steps or sections, more than about two screens of fields, work people spend minutes on or want to bookmark | **Full page** (its own route); a drawer that keeps growing becomes a page |
-| Report a result, offer Undo | Toast; never a decision the user must make |
+| Report a result, offer Undo | Toast (Section 4); never a decision the user must make |
 
 - **Never**: a modal for a form with more than two fields, for details or for filters; a drawer for a confirmation or a blocking warning; a modal or drawer opened when the page loads without a user action.
 - **Stacking**: one overlay at a time. The only stacks allowed are a confirmation modal above a drawer (discard changes, delete this record) and the app's maintenance dialog above whatever is open (`spa-architecture.md` §3, Errors). Never a modal over a modal or a drawer over a drawer; a drawer that needs a sub-task replaces its own content and offers Back. In a full-view overlay, a record's details open as a side pane inside the same dialog, beside the list, not as a drawer above it (below 768px the pane replaces the list and offers Back); Escape closes the pane first, then the overlay.
@@ -86,7 +86,17 @@ Whether the page behind stays usable is a separate choice from the drawer itself
 
 ---
 
-## 4. Jobs to Run in the Section 6 Review
+## 4. Toast
+
+A toast reports what happened and offers at most one way back (Undo) or one next step; it never asks for a decision (Section 1).
+
+- **Place it by what it reports.** A toast about a change made on the page alone, with no request behind it (a card closed, the layout reset, text copied), shows at the bottom centre, near the hand that made the change. A toast about a request or a step of a multi-step flow (saved, submitted, published, deleted, approved, an error from the server, the next item to review) shows at the top centre, just under the sticky app bar: the bottom of the screen is where a drawer footer, a fixed bar or a short window hides it. Its top offset follows the app bar's height at every breakpoint (one CSS variable that a media query changes when the bar takes two rows), so a toast never covers the bar. With sonner: `position="top-center"` on the Toaster with `offset={{ top: "calc(var(--appbar-h) + 12px)" }}` and a `mobileOffset` to match, and one shared option object (`{ position: "bottom-center" }`) on every page-only toast, Undo toasts included.
+- **Dark fill, in both themes.** A toast uses an inverse fill with light text (the tooltip's surface), also in the light theme: a white toast with dark text reads as part of the page. It has no border; the fill and its shadow set it apart. Colours on it are made for the dark fill: status icons and the action's tone get their own lighter tokens (for example `--inverse-success`, `--inverse-brand`), at 3:1 for icons and 4.5:1 for text, the description included (sonner's light theme sets a dark description colour, so run it with `theme="dark"` or override that colour).
+- **Countdown on a toast with an action.** A toast with an action (Undo, Open next) stays one fixed time (about 6s, one shared constant passed as each such toast's duration) and shows it: a 3px bar in the inverse brand tone along its bottom edge shrinks from full width to nothing, right to left, over that time, and pauses while the toasts are hovered, as the toast's own timer does. When an update adds the action to a toast that is already up, the bar starts then, as the timer restarts. A toast without an action has no bar: nothing is lost when it goes, and moving bars on a stack are noise. Draw the bar only under `prefers-reduced-motion: no-preference`: sonner turns every toast animation off with `!important` when motion is reduced, and a bar drawn as an animated background then fills the whole toast.
+
+---
+
+## 5. Jobs to Run in the Section 6 Review
 
 Run all of them in the browser for every overlay the page has:
 
@@ -96,4 +106,5 @@ Run all of them in the browser for every overlay the page has:
 - Open a drawer from the page and press Back: it closes. Copy an open drawer's URL into a new tab: the same drawer opens, and its close button closes it without leaving the page.
 - Start a delete: the confirmation names the object and the count, focus starts on Cancel, and Escape cancels.
 - At 393px: a drawer fills the screen and its footer stays above the keyboard; a modal fits with its buttons stacked.
+- Close a card or copy a value, then save a record: the first toast shows at the bottom centre, the second at the top centre under the app bar, both on the dark fill. On a toast with Undo the bar runs out as the toast leaves and stops while hovered; with reduced motion on, the toast shows no bar and its fill stays dark.
 - List every overlay on the page with the task it serves; any modal holding more than two fields, details or filters (a full-view overlay with its detail pane is not one), and any stacked overlay other than a confirmation above a drawer or the maintenance dialog, is a finding.
